@@ -150,6 +150,20 @@ int main() {
         CHECK(went == 8);
         VirtualFree(code, 0, MEM_RELEASE);
     }
+    {   // pictures to be made: each thing once, many at a time, never two runs at once
+        Wants w;
+        w.ask(1); w.ask(2); w.ask(1);
+        CHECK(w.take(0, true).empty());                                   // one is running: wait
+        CHECK((w.take(0, false) == std::vector<uint32_t>{1, 2}));
+        w.ask(1); w.ask(3);
+        CHECK(w.take(1000, false).empty());                               // not again so soon
+        CHECK((w.take(6000, false) == std::vector<uint32_t>{3}));         // 1 was asked for already
+        w.maybe(4, 10000); w.maybe(4, 11000);
+        CHECK(w.take(20000, false).empty());                              // the game may still bring its own
+        w.maybe(4, 12500);
+        CHECK((w.take(20000, false) == std::vector<uint32_t>{4}));
+        CHECK(wantList({0x4ACC38EEu, 7}) == "4ACC38EE\n00000007\n");
+    }
     printf("%d checks, %d failed\n", g_all, g_bad);
     return g_bad != 0;
 }

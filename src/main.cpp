@@ -10,6 +10,7 @@
 #include "hide.h"
 #include "main.h"
 #include "mouse.h"
+#include "photos.h"
 #include "steady.h"
 #include "ui.h"
 
@@ -87,6 +88,7 @@ void mainScript() {
         util::log("your loadouts of One Wheel came along");
     }
     mouse::start();
+    photos::start(g_dir);
     if (!hide::arm(&why)) util::log("guns on your back stay visible: %s", why.c_str());
     if (!steady::arm(&why)) util::log("the screen can flicker: %s", why.c_str());
     if (!hide::armed()) game_::showStowed(game_::me(), true);
@@ -98,6 +100,7 @@ void mainScript() {
         ui::frame(host);
         steady::publish();
         guns();
+        photos::turn();
     }
 }
 }  // namespace

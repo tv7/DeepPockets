@@ -18,8 +18,8 @@ add_custom_command(OUTPUT ${VH_LIB}
   DEPENDS ${VH}/ViceHook.def)
 add_custom_target(vicehook_lib DEPENDS ${VH_LIB})
 
-add_library(DeepPockets SHARED src/main.cpp src/db.cpp src/bag.cpp src/act.cpp src/cam.cpp src/ui.cpp src/game.cpp src/hide.cpp src/patch.cpp src/steady.cpp src/mouse.cpp src/art.cpp ${KEROSENE}/metaped.cpp)
-set_source_files_properties(src/main.cpp src/db.cpp src/bag.cpp src/act.cpp src/cam.cpp src/ui.cpp src/game.cpp src/hide.cpp src/patch.cpp src/steady.cpp src/mouse.cpp src/art.cpp PROPERTIES COMPILE_OPTIONS /W4)
+add_library(DeepPockets SHARED src/main.cpp src/db.cpp src/bag.cpp src/act.cpp src/cam.cpp src/ui.cpp src/game.cpp src/hide.cpp src/patch.cpp src/steady.cpp src/mouse.cpp src/art.cpp src/photos.cpp ${KEROSENE}/metaped.cpp)
+set_source_files_properties(src/main.cpp src/db.cpp src/bag.cpp src/act.cpp src/cam.cpp src/ui.cpp src/game.cpp src/hide.cpp src/patch.cpp src/steady.cpp src/mouse.cpp src/art.cpp src/photos.cpp PROPERTIES COMPILE_OPTIONS /W4)
 set_target_properties(DeepPockets PROPERTIES SUFFIX ".asi")
 target_include_directories(DeepPockets PRIVATE ${KEROSENE} ${VH}/inc)
 add_dependencies(DeepPockets vicehook_lib)

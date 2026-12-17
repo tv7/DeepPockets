@@ -15,6 +15,8 @@ One plugin, two scripts: **main** draws the screen and reads your hands every fr
 | `art`, `steady`, `refill` | The game's own pictures, anywhere on the screen, without flicker. |
 | `mouse` | Mouse and keyboard while the screen is open. A keyboard hook, because asking once a frame loses quick taps. |
 | `hide` | Guns on your back unseen. |
+| `photos` | Pictures of the things the game has none of: starts `DeepPocketsPictures.exe` (in `mods/DeepPockets`) with a list of the things you own, shows each PNG as it arrives. |
+| `pictures/` | The picture maker, in Rust: reads archives with vicerpf-core and textures with bcpack-rs from your own game folder, draws each model itself (3 lights, a shadow, normal maps), writes 256 x 256 PNGs. `recipes.json.gz` says which model, textures and colours belong to an item: numbers only. |
 | `data/` | Item kinds, gun numbers and part names, made with `tools/make_tables.py`. |
 
 ## Things we learned in the game
@@ -27,4 +29,11 @@ One plugin, two scripts: **main** draws the screen and reads your hands every fr
 - **Guns** move with the same list the trunk hands the game. Two long guns and two handguns is the game's limit.
 - The overlay lies above the game's pictures, so a dark veil over a game picture is drawn by the game, not by the overlay.
 - While the game is paused, scripts rest. The screen is simply back afterwards.
+- **Pictures:** the mod writes `pictures/want.txt` (one item code a line) and starts the maker below normal priority, never two at
+  once, at most every 5 s. Each thing is asked for once a session. The maker writes `X.part` and renames it, so a half picture is
+  never read. The mod looks for a missing picture twice a second while the maker runs. 134 pictures: 16 s with the game running.
+- **Stepping aside:** `ANIMSCENE::_IS_CUTSCENE_PLAYING` (true in the opening scene after a load), being arrested, dead or dying, a
+  black screen, a loading screen, a switch between Jason and Lucia: the screen closes and doesn't open. Without the loading-screen
+  check its words stayed over the game's loading picture.
+- **Swimming:** the screen opens, but wearing and carrying say "Not while swimming": the game refuses them in the water.
 - Undo keeps what you wore as a list of pieces; when a mission dressed you in something you don't own, it keeps the look itself.

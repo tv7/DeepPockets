@@ -1,0 +1,24 @@
+[package]
+name = "deep-pockets-pictures"
+version = "1.1.0"
+edition = "2021"
+license = "MIT"
+description = "Makes the pictures of what you own from your own copy of the game"
+
+[[bin]]
+name = "DeepPocketsPictures"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+flate2 = "1"
+png = "0.18"
+rayon = "1.12"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+vicerpf-core = { git = "https://github.com/0x000NULL/vicerpf", rev = "c184336ae9edb462622805dcfd92f423bd0d02ce" }
+bcpack-rs = { git = "https://github.com/Ahmet-Dedeler/bcpack-rs", rev = "c23cf5c", default-features = false, features = ["ttpf"] }
+
+[profile.release]
+opt-level = 3
+strip = true

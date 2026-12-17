@@ -95,4 +95,20 @@ Store fromOneWheel(std::string_view text);  // the Loadouts of the mod before th
 // What is new among these: true when something changed. The first look ever marks nothing as new.
 bool notice(Store& s, const std::vector<uint32_t>& owned, int64_t now);
 
+// ---- Pictures to be made -------------------------------------------------------------------------------------
+// What to ask the picture maker for: each thing once, many at a time, never two runs at once.
+class Wants {
+public:
+    void ask(uint32_t item) { if (asked_.insert(item).second) list_.push_back(item); }
+    // For a picture that may still be on its way from the game itself: only counts when you still ask after two seconds.
+    void maybe(uint32_t item, uint64_t now) { if (now - first_.emplace(item, now).first->second >= 2000) ask(item); }
+    std::vector<uint32_t> take(uint64_t now, bool working);  // empty: nothing to start now
+private:
+    std::set<uint32_t> asked_;
+    std::map<uint32_t, uint64_t> first_;
+    std::vector<uint32_t> list_;
+    uint64_t next_ = 0;
+};
+std::string wantList(const std::vector<uint32_t>& items);  // one code a line, as the picture maker reads them
+
 }  // namespace dp

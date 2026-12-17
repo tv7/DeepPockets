@@ -383,4 +383,17 @@ bool notice(Store& s, const std::vector<uint32_t>& owned, int64_t now) {
     return changed;
 }
 
+// ---- Pictures to be made -------------------------------------------------------------------------------------
+std::vector<uint32_t> Wants::take(uint64_t now, bool working) {
+    if (working || list_.empty() || now < next_) return {};
+    next_ = now + 5000;
+    return std::exchange(list_, {});
+}
+std::string wantList(const std::vector<uint32_t>& items) {
+    std::string s;
+    char b[12];
+    for (const uint32_t i : items) { snprintf(b, sizeof b, "%08X\n", i); s += b; }
+    return s;
+}
+
 }  // namespace dp

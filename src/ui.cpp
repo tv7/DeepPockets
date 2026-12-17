@@ -18,6 +18,7 @@
 #include "main.h"
 #include "mouse.h"
 #include "natives.h"
+#include "photos.h"
 #include "steady.h"
 
 using namespace dp;
@@ -279,6 +280,11 @@ void refresh(const Ped& me, bool everything) {
             for (const bag::Thing& t : p.things) all.push_back(t.item);
         }
         for (const bag::Found& f : S.found) all.push_back(f.item);
+        std::vector<uint32_t> bare;  // clothes, and things the game has no picture of
+        for (const bag::Person& p : S.bag.who) for (const game_::Garment& g : p.clothes) bare.push_back(g.item);
+        for (const bag::Person& p : S.bag.who) for (const bag::Thing& t : p.things) if (!db::of(t.item).own) bare.push_back(t.item);
+        for (const bag::Found& f : S.found) if (!db::of(f.item).own) bare.push_back(f.item);
+        photos::want(bare);
         if (notice(store(), all, int64_t(time(nullptr)))) H->save();
     }
     buildCards();
@@ -313,7 +319,8 @@ void putOn(Loadout l, bool clothes, bool guns, Look keep = nullptr) {
     const int who = S.me;
     later([=] {
         const Ped p = game_::me();
-        if (game_::who(p) != who || !game_::fit(p)) return std::string("Not possible right now");
+        if (game_::who(p) != who) return std::string("Not possible right now");
+        if (!game_::fit(p)) return game_::whyNot(p);
         std::string e;
         if (keep) *keep = act::look(p);
         if (guns && l.setsGuns) e = act::guns(p, who, l);
@@ -328,7 +335,8 @@ void putBack(const Loadout& was, bool guns, const Look& look) {
     if (guns) putOn(was, false, true);
     later([=] {
         const Ped p = game_::me();
-        return game_::who(p) == who && game_::fit(p) ? act::dressAs(p, who, *look) : std::string("Not possible right now");
+        if (game_::who(p) != who) return std::string("Not possible right now");
+        return game_::fit(p) ? act::dressAs(p, who, *look) : game_::whyNot(p);
     });
 }
 Loadout wornNow() {
@@ -378,7 +386,7 @@ void hold(uint32_t item) {  // in your hand, or out of it
     const auto take = [](uint32_t g) {
         later([g] {
             const Ped p = game_::me();
-            if (!game_::fit(p)) return std::string("Not possible right now");
+            if (!game_::fit(p)) return game_::whyNot(p);
             game_::draw(p, g);
             WAIT(200);
             return std::string();
@@ -407,7 +415,8 @@ void wearIt(uint32_t item) {
     const Look look = std::make_shared<std::vector<uint32_t>>();
     later([=] {
         const Ped p = game_::me();
-        if (game_::who(p) != who || !game_::fit(p)) return std::string("Not possible right now");
+        if (game_::who(p) != who) return std::string("Not possible right now");
+        if (!game_::fit(p)) return game_::whyNot(p);
         *look = act::look(p);
         const std::string e = act::wearOne(p, who, item);
         if (!e.empty() || !covered(who, before.clothes) || covered(who, worn(game_::pieces(game_::wardrobe(p, who))))) return e;
@@ -428,7 +437,7 @@ void useIt(uint32_t item) {
     close();  // you want to see it
     later([copy] {
         const Ped p = game_::me();
-        return game_::fit(p) ? act::use(p, copy) : std::string("Not possible right now");
+        return game_::fit(p) ? act::use(p, copy) : game_::whyNot(p);
     });
 }
 void moveThings(uint32_t item, int from, int to, int n) {  // to -1: gone

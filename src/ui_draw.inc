@@ -10,16 +10,6 @@ float drawCap(float x, float cy, const char* s, bool dark = false) {  // a key o
     art::text(s, x + w / 2, cy, 12, dark ? kWhite : kInk, 1, false);
     return w;
 }
-int photoOf(uint32_t item) {  // your own pictures, in DeepPockets/pictures; -1: none
-    static std::map<uint32_t, int> known;
-    auto it = known.find(item);
-    if (it == known.end()) {
-        wchar_t name[16];
-        swprintf_s(name, L"%08X.png", item);
-        it = known.emplace(item, art::file(H->dir + L"\\DeepPockets\\pictures\\" + name)).first;
-    }
-    return it->second;
-}
 uint64_t kindPicture(uint32_t item) {  // what stands for a thing the game has no picture of
     if (cardOf(Clothes, item)) return clothKind(item).picture;
     if (weapon(item)) return pic::gun;
@@ -31,7 +21,7 @@ void drawThing(uint32_t item, float x, float y, float w, float h, float strength
     const db::Info& i = db::of(item);
     const bool cloth = cardOf(Clothes, item) != nullptr;
     if (cloth || !i.own || !art::has(i.picture))  // the game has one cap for every cap
-        if (const int p = photoOf(item); p >= 0) return art::photo(p, x, y, w, h);
+        if (const int p = photos::of(item, cloth || !i.own); p >= 0) return art::photo(p, x, y, w, h);
     if (large && i.large && art::has(i.large)) return art::icon(i.large, x, y, w, h, strength);
     if (i.picture && art::has(i.picture)) return art::icon(i.picture, x, y, w, h, strength);
     const float k = cloth ? .1f : .26f;

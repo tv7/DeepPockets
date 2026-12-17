@@ -105,6 +105,23 @@ bool fit(const Ped& p) {
            !PLAYER::IS_PLAYER_BEING_ARRESTED_C7F3();
 }
 
+std::string whyNot(const Ped& p) {
+    if (!::game::exists(p) || ENTITY::IS_ENTITY_DEAD(p)) return "Not now";
+    if (PED::IS_PED_SWIMMING(p)) return "Not while swimming";
+    if (PLAYER::IS_PLAYER_BEING_ARRESTED_C7F3()) return "Not while being arrested";
+    if (PED::IS_PED_RAGDOLL(p)) return "Not while falling";
+    return "Not possible right now";
+}
+bool busy(const Ped& p) {
+    const int player = vh::invoke<int>(0xBE0F39BFDF49C015ull);
+    return !::game::exists(p) || vh::invoke<BOOL>(0x7736AFC7CCE82124ull, p, TRUE)  // dead or dying
+           || vh::invoke<BOOL>(0x5729033625EDA6F2ull)                              // a cutscene
+           || PLAYER::IS_PLAYER_BEING_ARRESTED_C7F3() || vh::invoke<BOOL>(0x9C3A7C8B37E7C516ull, player, TRUE)
+           || vh::invoke<BOOL>(0x20D007B80AB8D37Full)                              // the screen is black
+           || vh::invoke<BOOL>(0x6F9A64F38E2B40A7ull)                              // a loading screen
+           || vh::invoke<BOOL>(0xAD6886E212DF34E0ull);                             // switching to the other one
+}
+
 bool carries(const Ped& p, uint32_t gun) { return gun && WEAPON::IS_PED_CARRYING_WEAPON(p, gun); }
 uint32_t stowedGun(const Ped& p) {
     static std::vector<uint32_t> all;  // long guns first, then handguns

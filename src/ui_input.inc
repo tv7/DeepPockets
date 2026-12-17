@@ -376,7 +376,9 @@ void turn() {
     if (!front) memset(g_down, 0, sizeof g_down);
     readPad();
     const Ped me = game_::me();
-    const int who = game_::there(me) ? game_::who(me) : -1;
+    const bool busy = game_::there(me) && game_::busy(me);
+    const int who = game_::there(me) && !busy ? game_::who(me) : -1;  // busy: as if you weren't there
+    if (busy && (S.open || S.quick)) util::log("closed: the game needs the screen (a cutscene, an arrest, a loading screen)");
     static uint64_t nSince = 0;
     if (!S.open && !S.quick) {
         bool esc = false;
