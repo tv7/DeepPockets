@@ -1,0 +1,452 @@
+// Part of ui.cpp: keys, the controller and the mouse, and one whole turn.
+
+struct Key { unsigned long key; unsigned char scan; };
+std::vector<Key> g_events;  // pressed since the last turn
+bool g_down[256] = {};
+struct Pad { bool there = false; uint32_t down = 0, hit = 0; float rx = 0, ry = 0; } P;
+enum PadBits : uint32_t { kUp = 1, kDownB = 2, kLeftB = 4, kRightB = 8, kLs = 0x40, kRs = 0x80, kLb = 0x100, kRb = 0x200, kA = 0x1000, kB = 0x2000, kX = 0x4000, kY = 0x8000, kLt = 0x10000, kRt = 0x20000 };
+int g_control = 0;       // 1: the player stands still because of us
+bool g_slow = false;
+uint32_t g_rest = 0;     // what was still down when the screen closed: not for the game
+
+void keyEvent(unsigned long key, unsigned char scan, bool up) {
+    if (key >= 0xC3 && key <= 0xDA) return;  // the controller is read by itself
+    if (key >= 256) return;
+    const bool ours = S.open || S.quick;  // then the presses come from mouse.cpp: none is missed there
+    if (!up && !g_down[key] && !ours) g_events.push_back({key, scan});
+    if (up || !ours) g_down[key] = !up;
+}
+std::string letterOf(const Key& k) {  // what this key writes; with a keyboard of other letters, the Latin ones
+    BYTE state[256] = {};
+    if (g_down[VK_SHIFT] || g_down[VK_LSHIFT] || g_down[VK_RSHIFT]) state[VK_SHIFT] = 0x80;
+    wchar_t w[4] = {};
+    if (g_down[VK_CONTROL] || g_down[VK_MENU]) return "";
+    if (ToUnicode(k.key, k.scan, state, w, 4, 4) == 1 && w[0] >= 32 && w[0] < 127) return std::string(1, char(w[0]));
+    const bool shift = state[VK_SHIFT] != 0;
+    if (k.key >= 'A' && k.key <= 'Z') return std::string(1, char(shift ? k.key : k.key + 32));
+    if (k.key >= '0' && k.key <= '9') return std::string(1, char(k.key));
+    return k.key == VK_SPACE ? " " : "";
+}
+void readPad() {
+    using Get = BOOL (*)(VhPad*);
+    static const auto get = reinterpret_cast<Get>(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"ViceHook.dll"), "getPadState")));
+    VhPad p{};
+    const uint32_t was = P.down;
+    P = {};
+    if (!get || !get(&p)) return;
+    P.there = true;
+    P.down = p.buttons | (p.leftTrigger > 100 ? kLt : 0u) | (p.rightTrigger > 100 ? kRt : 0u);
+    if (S.open) {  // the left stick walks too, once you push it all the way
+        if (p.thumbLY > 20000) P.down |= kUp;
+        if (p.thumbLY < -20000) P.down |= kDownB;
+        if (p.thumbLX < -20000) P.down |= kLeftB;
+        if (p.thumbLX > 20000) P.down |= kRightB;
+    }
+    const auto axis = [](SHORT v) { return abs(v) < 8000 ? 0.0f : float(v) / 32768.0f; };
+    P.rx = axis(p.thumbRX);
+    P.ry = axis(p.thumbRY);
+    P.hit = P.down & ~was;
+}
+
+// ---- Opening and closing ---------------------------------------------------------------------------------------------
+void control(bool ours) {  // keeps every button of the controller from moving you while the screen is open
+    if (ours == (g_control != 0)) return;
+    const int player = vh::invoke<int>(0x26A8372BB81C7A4Full);
+    vh::invoke<void>(0xD9EE36D7A7D55161ull, player, ours ? FALSE : TRUE, 0);
+    g_control = ours;
+}
+void slow(bool on) {
+    if (on == g_slow) return;
+    vh::invoke<void>(0xAF7AB7A9697D509Full, on ? .15f : 1.0f);
+    g_slow = on;
+}
+// While the mod is unloaded it can't ask the game for anything. So it leaves a note, and the next one tidies up.
+constexpr wchar_t kNote[] = L"DEEPPOCKETS_OPEN";
+void tidy() {
+    wchar_t w[4];
+    if (!GetEnvironmentVariableW(kNote, w, 4)) return;
+    SetEnvironmentVariableW(kNote, nullptr);
+    cam::off();
+    vh::invoke<void>(0xD9EE36D7A7D55161ull, vh::invoke<int>(0x26A8372BB81C7A4Full), TRUE, 0);
+    vh::invoke<void>(0xAF7AB7A9697D509Full, 1.0f);
+}
+void open(const Ped& me, int who) {
+    SetEnvironmentVariableW(kNote, L"1");
+    S.open = true;
+    S.me = S.who = who;
+    S.leftAt = -1;
+    S.turn = 0;
+    S.typing = false;
+    S.query.clear();
+    S.dialogs.clear();
+    S.undo.clear();
+    S.sayUntil = 0;
+    S.openedAt = now();
+    for (int& r : S.row) r = 0;
+    D = {};
+    refresh(me, true);
+    putFirst();
+    mouse::listen(true);
+    mouse::put(640, 400);
+}
+void close() {
+    const Ped me = game_::me();
+    S.open = S.quick = S.typing = false;
+    S.dialogs.clear();
+    D = {};
+    mouse::listen(false);
+    cam::stop(me);
+    control(false);
+    slow(false);
+    SetEnvironmentVariableW(kNote, nullptr);
+    g_rest = P.down;
+}
+
+// ---- Walking with the arrows or the controller -----------------------------------------------------------------------
+void step(int dx, int dy) {
+    if (S.leftAt >= 0) {
+        const int columns = S.tab == Items ? 4 : 1, n = int(g_left.size());
+        if (dx > 0 && (columns == 1 || S.leftAt % columns == columns - 1 || S.leftAt == n - 1)) { S.leftAt = -1; relist(); return; }
+        const int to = S.leftAt + dx + dy * columns;
+        if (to >= 0 && to < n) { select(g_left[size_t(to)]); S.leftAt = to; }
+        return;
+    }
+    const Grid g = gridOf(S.tab);
+    const int n = countOf(S.tab), at = std::max(0, selectedAt());
+    if (!n) return;
+    const int to = walk(at, n, g.columns, dx, dy);
+    if (to == -1) {
+        if (!g_left.empty() && S.tab != Loadouts && S.tab != Collection) {
+            const int l = std::min(int(g_left.size()) - 1, S.tab == Clothes ? at / g.columns - S.row[S.tab] : 0);
+            select(g_left[size_t(l)]);
+            S.leftAt = l;
+        }
+        return;
+    }
+    if (to < 0) return;
+    if (S.tab == Loadouts) S.loAt = to;
+    else select(S.cards[S.tab][size_t(S.list[size_t(to)])].item);
+    S.row[S.tab] = scrollTo(S.row[S.tab], to / g.columns, g.rows);
+}
+void stepDialog(int dx, int dy) {
+    Dialog& d = S.dialogs.back();
+    const int n = int(d.is.size());
+    if (dy && (d.picture || !d.pages.empty())) { d.row = std::max(0, d.row + dy); return; }
+    if (!n) return;
+    if (dx && d.columns == 1) {
+        if (d.is[size_t(d.at)].side) { const auto side = d.is[size_t(d.at)].side; side(dx); }
+        return;
+    }
+    const int to = walk(d.at, n, d.columns, dx, dy);
+    if (to >= 0 && to != d.at) d.at = to;
+    else if (dy && d.columns == 1) d.at = dy < 0 ? n - 1 : 0;  // round the ends
+    d.row = scrollTo(d.row, d.at / d.columns, shapeOf(d).rows);
+}
+
+// ---- Drag and drop ---------------------------------------------------------------------------------------------------
+bool canDrag(const Hot& h) {
+    if (h.item) return h.zone == kGridZ || h.zone == kLeft;
+    return S.tab == Loadouts && h.zone == kGridZ && h.n < int(loadouts().size());
+}
+void drop(const Hot& from, const Hot& to) {
+    if (!takes(from, to)) return;
+    const uint32_t item = from.item;
+    const bool onLeft = to.zone == kLeft || to.zone == kLeftBack || to.zone == kStage, onGrid = to.zone == kGridZ || to.zone == kGridBack;
+    if (!item) {  // a loadout
+        if (onLeft) return wearLoadout(loadouts()[size_t(from.n)]);
+        if (to.zone == kGridZ && to.n != from.n && to.n < int(loadouts().size())) {
+            const int a = from.n, b = to.n;
+            keepStore([&] { std::swap(loadouts()[size_t(a)], loadouts()[size_t(b)]); });
+            S.loAt = b;
+        }
+        return;
+    }
+    if (to.zone == kStar) { if (!store().favourites.count(item)) { favourite(item); say(nameOf(item) + " is a favourite"); } return; }
+    if (S.tab == Loadouts && to.zone == kGridZ) {
+        if (to.n < int(loadouts().size())) { S.loAt = to.n; addToLoadout(item, to.n); }
+        return;
+    }
+    if (const bag::Weapon* w = weapon(item)) {
+        if (from.zone == kGridZ && onLeft) {
+            if (w->gun.carried) return hold(item);
+            const bag::Weapon* there = to.item ? weapon(to.item) : nullptr;
+            return carry(item, there && there->gun.carried && there->gun.kind == w->gun.kind ? to.item : 0);
+        }
+        if (from.zone == kLeft && onGrid) {
+            if (w->gun.kind == Kind::Other) return say("This one stays on you", true);
+            return putAway(item);
+        }
+        return;
+    }
+    if (const Card* c = cardOf(Clothes, item)) {
+        if ((onLeft && !c->on) || (onGrid && from.zone == kLeft && c->on)) wearIt(item);
+        return;
+    }
+    if (const Card* c = cardOf(Items, item)) {
+        if (to.zone == kWho && to.n != S.who) return giveIt(item);
+        if (from.zone == kGridZ && onLeft && c->theirs) return takeIt(item);
+    }
+}
+void useMouse() {
+    M = mouse::look();
+    if (M.moved || M.clicks || M.right || M.wheel) S.pad = false;
+    const Hot* at = hotAt(M.x, M.y);
+    if (M.clicks) {
+        D = {};
+        if (at) { D.pressed = true; D.from = *at; D.x = M.x; D.y = M.y; }
+        if (S.typing && !(at && at->y == 60 && at->w == 190)) S.typing = false;
+    }
+    if (D.pressed && !D.on && S.dialogs.empty() && hypotf(M.x - D.x, M.y - D.y) > 8 && canDrag(D.from)) D.on = true;
+    if (D.pressed && D.from.zone == kStage && S.dialogs.empty()) { S.turn += (M.x - D.x) * .012f; D.x = M.x; }
+    static uint64_t over = 0;  // held over the Loadouts tab: it opens, so you can drop it on one
+    if (!D.on || !at || at->zone != kTabZ || at->n != Loadouts || S.tab == Loadouts) over = now();
+    else if (now() - over > 400) goTab(Loadouts);
+    if (M.ups && D.pressed) {
+        const Drag d = D;
+        D = {};
+        if (d.on) {
+            if (at) drop(d.from, *at);
+        } else if (at && at->x == d.from.x && at->y == d.from.y) {
+            const bool twice = d.from.zone == kGridZ || d.from.zone == kLeft;
+            const bool second = twice && now() - g_lastClick.at < 430 && hypotf(M.x - g_lastClick.x, M.y - g_lastClick.y) < 14;
+            g_lastClick = {second ? 0 : now(), M.x, M.y, d.from.item};
+            const bool card = d.from.zone == kGridZ || (d.from.zone == kLeft && d.from.item);
+            if (second && card) mainThing();
+            else if (d.from.go) d.from.go();
+        }
+        at = nullptr;
+    }
+    if (M.right && S.dialogs.empty()) {
+        if (at && (at->zone == kGridZ || (at->zone == kLeft && at->item)) && !(S.tab == Loadouts && at->zone == kGridZ && at->n >= int(loadouts().size()))) {
+            if (at->go) { const Do go = at->go; go(); }
+            moreThings();
+        }
+    } else if (M.right) {
+        shut();
+    }
+    if (M.wheel) {
+        if (!S.dialogs.empty()) {
+            Dialog& d = S.dialogs.back();
+            const Shape s = shapeOf(d);
+            const int all = (int(d.is.size()) + d.columns - 1) / d.columns;
+            d.row = std::clamp(d.row - M.wheel * (s.look ? 3 : 1), 0, s.look ? 10000 : std::max(0, all - s.rows));
+        } else if (M.x > 932) {
+            S.detail = std::max(0, S.detail - M.wheel);
+        } else {
+            S.row[S.tab] = std::max(0, S.row[S.tab] - M.wheel);
+        }
+    }
+}
+
+// ---- Keys ------------------------------------------------------------------------------------------------------------
+bool typed(const Key& k, std::string& into) {
+    if (k.key == VK_BACK) { if (!into.empty()) into.pop_back(); return true; }
+    const std::string c = letterOf(k);
+    if (c.empty()) return false;
+    if (into.size() < 24) into += c;
+    return true;
+}
+void dialogKey(const Key& k) {
+    Dialog& d = S.dialogs.back();
+    if (k.key == VK_ESCAPE) return shut();
+    if (k.key == VK_RETURN) return choose(d.text && d.columns > 1 ? int(d.is.size()) - 1 : d.at);
+    if (d.text) {
+        std::string s = *d.offer ? "" : *d.text;
+        if (typed(k, s)) { *d.text = s; *d.offer = false; }
+        return;
+    }
+    switch (k.key) {
+        case VK_LEFT: case 'A': return stepDialog(-1, 0);
+        case VK_RIGHT: case 'D': return stepDialog(1, 0);
+        case VK_UP: case 'W': return stepDialog(0, -1);
+        case VK_DOWN: case 'S': return stepDialog(0, 1);
+        case VK_SPACE: return choose(d.at);
+        case VK_BACK: return shut();
+        default: break;
+    }
+}
+void screenKey(const Key& k) {
+    if (S.typing) {
+        if (k.key == VK_ESCAPE) { S.typing = false; return search(""); }
+        if (k.key == VK_RETURN || k.key == VK_DOWN) { S.typing = false; return; }
+        std::string s = S.query;
+        if (typed(k, s)) search(s);
+        return;
+    }
+    switch (k.key) {
+        case 'N': case VK_ESCAPE: return close();
+        case VK_BACK: return close();
+        case 'Q': return goTab(S.tab - 1);
+        case 'E': case VK_TAB: return goTab(S.tab + 1);
+        case VK_OEM_4: return goFilter(0, -1);
+        case VK_OEM_6: return goFilter(0, 1);
+        case VK_OEM_2: case VK_DIVIDE: if (S.tab != Loadouts) S.typing = true; return;
+        case VK_LEFT: case 'A': return step(-1, 0);
+        case VK_RIGHT: case 'D': return step(1, 0);
+        case VK_UP: case 'W': return step(0, -1);
+        case VK_DOWN: case 'S': return step(0, 1);
+        case VK_PRIOR: for (int i = 0; i < gridOf(S.tab).rows; ++i) step(0, -1); return;
+        case VK_NEXT: for (int i = 0; i < gridOf(S.tab).rows; ++i) step(0, 1); return;
+        case VK_RETURN: case VK_SPACE: return mainThing();
+        case 'X': return secondThing();
+        case 'F': if (S.tab != Loadouts) thirdThing(); return;
+        case 'R': if (S.tab == Loadouts) rename(); return;
+        case 'M': return moreThings();
+        case 'U': return undoLast();
+        case 'C': return show(other());
+        default: if (k.key >= '1' && k.key <= '5') goTab(int(k.key - '1')); return;
+    }
+}
+void usePad() {
+    static uint64_t aSince = 0;
+    static bool aDone = false;
+    if (P.hit & ~(kRb | kDownB | kUp) || (P.hit && S.pad)) S.pad = true;
+    if (fabsf(P.rx) > .3f || fabsf(P.ry) > .3f) S.pad = true;
+    if (!S.dialogs.empty()) {
+        aSince = 0;
+        if (P.hit & kA) return choose(S.dialogs.back().at);
+        if (P.hit & kB) return shut();
+        if (P.hit & kY && S.dialogs.back().text && S.dialogs.back().text->size()) { if (*S.dialogs.back().offer) S.dialogs.back().text->clear(); else S.dialogs.back().text->pop_back(); *S.dialogs.back().offer = false; }
+        return;
+    }
+    if (P.hit & kA) { aSince = now(); aDone = false; }
+    if (aSince && !(P.down & kA)) { aSince = 0; if (!aDone) return mainThing(); }
+    if (aSince && !aDone && now() - aSince > 450) { aDone = true; return moreThings(); }
+    if (P.hit & kB) return close();
+    if (P.hit & kX) return secondThing();
+    if (P.hit & kY) return thirdThing();
+    if (P.hit & kLb) return goTab(S.tab - 1);
+    if (P.hit & kRb) return goTab(S.tab + 1);
+    if (P.hit & kLt) return goFilter(0, -1);
+    if (P.hit & kRt) return goFilter(0, 1);
+    if (P.hit & kLs) return undoLast();
+    if (P.hit & kRs) return viewMenu();
+    S.turn += P.rx * .05f;
+    static uint64_t rolled = 0;
+    if (fabsf(P.ry) > .5f && now() - rolled > 90) { rolled = now(); S.detail = std::max(0, S.detail + (P.ry < 0 ? 1 : -1)); }
+}
+// The same arrow again and again while it's held.
+void useArrows() {
+    static int held = -1;
+    static uint64_t next = 0;
+    constexpr struct { uint32_t pad; int key, dx, dy; } kWays[] = {{kLeftB, VK_LEFT, -1, 0}, {kRightB, VK_RIGHT, 1, 0}, {kUp, VK_UP, 0, -1}, {kDownB, VK_DOWN, 0, 1}};
+    const auto go = [&](int i) { S.dialogs.empty() ? step(kWays[i].dx, kWays[i].dy) : stepDialog(kWays[i].dx, kWays[i].dy); };
+    for (int i = 0; i < 4; ++i)
+        if (P.hit & kWays[i].pad) { go(i); held = i; next = now() + 350; return; }
+    for (int i = 0; i < 4; ++i)
+        if (g_down[kWays[i].key] && held != i) { held = i; next = now() + 350; return; }  // the press itself came as an event
+    if (held < 0) return;
+    if (!(P.down & kWays[held].pad) && !g_down[kWays[held].key]) { held = -1; return; }
+    if (now() >= next) { next = now() + 80; go(held); }
+}
+
+// ---- The quick row: hold N, or RB and up, and let go on a loadout ----------------------------------------------------
+void quick(const Ped& me, const std::vector<Key>& keys) {
+    const int n = std::min(int(store().loadouts[size_t(S.me)].size()), 8);
+    int by = 0;
+    for (const Key& k : keys) {
+        if (k.key == VK_LEFT || k.key == 'A') --by;
+        if (k.key == VK_RIGHT || k.key == 'D') ++by;
+        if (k.key == VK_ESCAPE) return close();
+        if (k.key >= '1' && k.key < '1' + unsigned(n)) { S.quickAt = int(k.key - '1'); S.quickMoved = true; }
+    }
+    by += int((P.hit & kRightB) != 0) - int((P.hit & kLeftB) != 0);
+    by -= mouse::look().wheel;
+    if (P.hit & kB) return close();
+    if (by && n) { S.quickAt = ((S.quickAt + by) % n + n) % n; S.quickMoved = true; }
+    // The key is held, and letting go puts it on. With a controller it stays open: RB with left or right is Kerosene's.
+    const bool yes = S.quickPad && (P.hit & kA);
+    if (S.quickPad ? !yes : g_down['N']) return drawQuick();
+    const bool go = (S.quickMoved || yes) && S.quickAt < n;
+    const Loadout l = go ? store().loadouts[size_t(S.me)][size_t(S.quickAt)] : Loadout{};
+    close();
+    if (go && game_::fit(me)) putOn(l, true, true);
+}
+
+void turn() {
+    std::vector<Key> keys;
+    keys.swap(g_events);
+    Key next{};
+    for (bool up = false; mouse::key(&next.key, &next.scan, &up);) {
+        if (!up) keys.push_back(next);
+        g_down[next.key] = !up;
+    }
+    if (steady::resumed()) { keys.clear(); memset(g_down, 0, sizeof g_down); }  // pressed in the pause menu
+    const bool front = [] { DWORD pid = 0; GetWindowThreadProcessId(GetForegroundWindow(), &pid); return pid == GetCurrentProcessId(); }();
+    if (!front) memset(g_down, 0, sizeof g_down);
+    readPad();
+    const Ped me = game_::me();
+    const int who = game_::there(me) ? game_::who(me) : -1;
+    static uint64_t nSince = 0;
+    if (!S.open && !S.quick) {
+        bool esc = false;
+        for (const bool d : {g_down['N'], g_down[VK_ESCAPE], g_down[VK_RETURN], g_down[VK_SPACE]}) esc |= d;
+        if (g_rest || S.restKeys) {  // the press that closed it isn't the game's
+            g_rest &= P.down;
+            S.restKeys = S.restKeys && esc;
+        }
+        // RB and up must not take out your phone too: no d-pad for the game while RB is down. A and B go through.
+        const bool ours = who >= 0 && (P.down & kRb) && !(P.down & (kA | kB));
+        if (g_rest || S.restKeys || ours) blockGameInput((g_rest || ours ? VH_BLOCK_PAD_NAV : 0) | (S.restKeys ? VH_BLOCK_KEYBOARD : 0));
+        if (const std::string s = H->said(); !s.empty()) { S.say = s; S.sayUntil = now() + 3000; S.bad = true; S.canUndo = false; }
+        if (now() < S.sayUntil && S.bad) drawToast();
+        if (who < 0) { nSince = 0; return art::finish(); }
+        for (const Key& k : keys) if (k.key == 'N') nSince = now();
+        const bool padOpen = (P.down & kRb) && (P.hit & kDownB), padQuick = (P.down & kRb) && (P.hit & kUp);
+        if (padOpen || (nSince && !g_down['N'])) {
+            nSince = 0;
+            S.pad = padOpen;
+            open(me, who);
+        } else if (padQuick || (nSince && now() - nSince > 300)) {
+            nSince = 0;
+            S.pad = S.quickPad = padQuick;
+            S.quick = true;
+            S.quickMoved = false;
+            S.quickAt = 0;
+            S.me = S.who = who;
+            refresh(me, false);
+            mouse::listen(true);
+            const auto& v = loadouts();
+            for (size_t i = 0; i < std::min<size_t>(v.size(), 8); ++i) if (isOn(v[i])) S.quickAt = int(i);
+        }
+        return art::finish();
+    }
+    S.restKeys = true;
+    blockGameInput(VH_BLOCK_KEYBOARD | VH_BLOCK_PAD_NAV);
+    if (who != S.me) return close();
+    if (S.quick) {
+        quick(me, keys);
+        return art::finish();
+    }
+    control(true);
+    slow(store().slow && S.tab != Clothes && !H->busy());
+    if (now() - S.readAt > 1000 && !H->busy()) refresh(me, false);
+    if (const std::string s = H->said(); !s.empty()) {
+        if (S.canUndo && !S.undo.empty()) S.undo.pop_back();  // it didn't happen
+        say(s, true);
+        S.readAt = 0;
+    }
+
+    for (const Key& k : keys) {
+        if (!S.open) return;
+        if (k.key > VK_XBUTTON2) S.pad = false;
+        if (!S.dialogs.empty()) dialogKey(k);
+        else screenKey(k);
+    }
+    if (S.open) useMouse();
+    if (S.open && P.there && now() - S.openedAt > 120) usePad();
+    if (S.open) useArrows();
+    if (!S.open) return art::finish();
+
+    if (S.tab == Clothes && playing() && game_::fit(me)) {
+        if (!cam::running() && !S.noRoom) S.noRoom = !cam::start(me);
+        const Card* c = current();
+        cam::frame(me, c ? clothKind(c->item).at : cam::On::Body, S.turn);
+    } else {
+        cam::stop(me);
+        S.noRoom = false;
+        S.turn = 0;
+    }
+    drawAll(me);
+    art::finish();
+}
