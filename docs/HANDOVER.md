@@ -23,7 +23,7 @@ start with a jump already, and Xbox pads through its import of `XInputGetState`;
 Tried with a virtual pad: right stick turns the camera with the screen shut, not with it open; the d-pad still walks the cards.
 The clock stops too (`PAUSE_CLOCK`, unless a mission had stopped it). **Never `SET_GAME_PAUSED`:** it stops every plugin's script,
 ours too, so nothing can un-pause it again (the game had to be restarted). Another window over the game: nothing is drawn,
-because ViceHook hides the words then. Jason and Lucia moved to the top right (a frame counter often sits at the top left).
+because ViceHook hides the words then. Jason and Lucia stay at the top left (the owner prefers it there), with C or View beside them.
 
 ## Not tried
 - A real arrest: an officer told to arrest Jason (TASK_ARREST_PED) shot at him instead, and Kerosene's Never Wanted is on in the

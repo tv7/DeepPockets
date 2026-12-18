@@ -8,7 +8,7 @@ Everything you own in GTA VI, on one screen: weapons, clothes, items, Loadouts a
 - **No trip to the trunk.** Carry a gun, put it away, change clothes or use an item where you stand, on foot or in a parked car.
 - **A real picture of everything.** Every cap, shirt, ring, snack and note, made from your own copy of the game, on your own PC.
 - **See it on you.** In Clothes the camera stands in front of your character and moves to the hat, the watch or the shoes you pick.
-- **Dress the other one.** When Jason or Lucia is with you, pick them at the top right: the camera turns to them, and you change their
+- **Dress the other one.** When Jason or Lucia is with you, pick them at the top left: the camera turns to them, and you change their
   clothes or put a Loadout on them without switching.
 - **The world stands still** while the screen is open, clock included, and your controller only works the screen. One switch in the
   settings lets the world go on.
@@ -89,7 +89,7 @@ Open `ViceHook.log` in the `mods` folder and look for `DeepPockets`.
 | Favourite | **F** | **Y** |
 | Undo | **U** | Press the left stick |
 | Search | **/** and type | Press the right stick, then pick it |
-| Jason or Lucia | **C**, or click them at the top right | **View** |
+| Jason or Lucia | **C**, or click them at the top left | **View** |
 | Turn your character | Drag with the mouse | Right stick |
 | Rename a Loadout | **R** | **Y** |
 | Change what's in a Loadout | **X**, or click a place in it | **X** |

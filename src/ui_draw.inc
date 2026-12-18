@@ -38,29 +38,33 @@ void bar(float x, float y, float w, float h, float part, uint32_t c) {
     art::box(x, y, w, h, 0x0B0F1AB0);
     art::box(x, y, w * std::clamp(part, 0.0f, 1.0f), h, c);
 }
-void drawTop(const Ped&) {
-    // Whose things these are: Jason and Lucia at the top right, one press apart. The teal line is the one you play.
-    const std::string cash = money(S.bag.cash);
-    const float wallet = 1212 - art::width(cash, 16) - 26;
-    constexpr float kChip = 84;
-    const char* const key = cap("C", "View");
-    const float keyW = std::max(22.0f, art::width(key, 12) + 12);
-    const float px = wallet - 22 - keyW - 6 - 2 * kChip - 4;
-    if (S.bag.who[0].there && S.bag.who[1].there) drawCap(px, 33, key);
+void drawTop(const Ped& me) {
+    // Whose things these are: Jason and Lucia at the top left, one press apart. The teal line is the one you play.
+    constexpr float kChip = 78;
+    float x = 24;
     for (int p = 0; p < 2; ++p) {
         if (!S.bag.who[p].there) continue;
-        const float x = px + keyW + 6 + float(p) * (kChip + 4);
         const bool is = p == S.who;
         art::box(x, 17, kChip, 32, is ? kWhite : over(x, 17, kChip, 32) ? 0x2A3145E0 : kPanel);
-        art::tinted(pic::me, x + 10, 24, 18, 18, is ? kInk : kWhite);
-        art::text(kPeople[p], x + 34, 33, 15, is ? kInk : kWhite, 0, !is);
+        art::tinted(pic::me, x + 8, 24, 18, 18, is ? kInk : kWhite);
+        art::text(kPeople[p], x + 30, 33, 15, is ? kInk : kWhite, 0, !is);
         if (p == S.me) art::box(x, 49, kChip, 3, kTeal);
         hot(x, 17, kChip, 32, kWho, p, 0, [p] { show(p); });
+        x += kChip + 4;
     }
+    if (S.bag.who[0].there && S.bag.who[1].there) {
+        const float k = drawCap(x + 2, 33, cap("C", "View"));
+        hot(x + 2, 22, k, 22, kButton, 0, 0, [] { show(other()); });
+        x += k + 2;
+    }
+    const float health = float(vh::invoke<int>(0x158C3F087DC97878ull, me)), most = float(vh::invoke<int>(0x92E8F3C3EA28A89Full, me, FALSE));
+    const float breath = vh::invoke<float>(0x76C5574A88A5E358ull, me), full = vh::invoke<float>(0x49EC11AA34BD501Dull, me);
+    bar(x + 8, 24, 92, 7, most > 0 ? health / most : 0, kPink);
+    bar(x + 8, 35, 92, 7, full > 0 ? breath / full : 0, kTeal);
 
     float total = 0, w[kTabs];
     for (int t = 0; t < kTabs; ++t) total += w[t] = art::width(kTabIs[t].name, 15) + 48;
-    float x = std::min(640 - total / 2, px - 44 - total);
+    x = 640 - total / 2;
     drawCap(x - 30, 33, cap("Q", "LB"));
     for (int t = 0; t < kTabs; ++t) {
         const bool is = t == S.tab;
@@ -83,8 +87,9 @@ void drawTop(const Ped&) {
     art::box(1224, 17, 32, 32, over(1224, 17, 32, 32) ? 0x2A3145E0 : kPanel);
     art::icon(pic::gear, 1231, 24, 18, 18);
     hot(1224, 17, 32, 32, kButton, 0, 0, [] { settings(); });
+    const std::string cash = money(S.bag.cash);
     art::text(cash, 1212, 33, 16, kWhite, 2);
-    art::icon(pic::wallet, wallet, 24, 18, 18);
+    art::icon(pic::wallet, 1212 - art::width(cash, 16) - 26, 24, 18, 18);
 }
 
 // ---- Filters, search, sorting ----------------------------------------------------------------------------------------
