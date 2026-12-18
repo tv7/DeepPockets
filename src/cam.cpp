@@ -11,6 +11,7 @@ namespace cam {
 namespace {
 constexpr float kPi = 3.14159265f;
 int g_cam = -1;
+Ped g_on{};  // who it looks at
 bool g_turned = false;
 float g_heading = 0;   // the way you faced before
 struct View { float far_, up, look, side, fov; };
@@ -63,6 +64,7 @@ bool start(const Ped& p) {
     }
     if (best > 9) return false;
     g_turned = best != 0;
+    g_on = p;
     g_heading = ENTITY::GET_ENTITY_HEADING(p);
     if (g_turned) ENTITY::SET_ENTITY_HEADING(p, g_heading + best);
     g_cam = CAM::CREATE_CAMERA(util::joaat("DEFAULT_SCRIPTED_CAMERA"), FALSE);
@@ -92,8 +94,9 @@ void frame(const Ped& p, On what, float turn) {
     go(g_low, fabsf(head) < 1 && head != 0 ? std::clamp(.62f - head, 0.0f, .8f) : 0);
     place(p);
 }
-void stop(const Ped& p) {
+void stop(const Ped&) {
     if (g_cam < 0) return;
+    const Ped p = g_on;
     CAM::SET_CAM_ACTIVE(g_cam, FALSE);
     CAM::DESTROY_CAM(g_cam, FALSE);
     CAM::RENDER_SCRIPT_CAMS(FALSE, FALSE, 0, TRUE, FALSE, 0);

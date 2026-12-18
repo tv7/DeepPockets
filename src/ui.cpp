@@ -105,6 +105,7 @@ struct Dialog {
 };
 struct State {
     bool open = false, quick = false, quickPad = false, quickMoved = false, pad = false, restKeys = false, noRoom = false;
+    bool beside = false;                   // the other one is with you: you can dress them here
     int me = -1, who = -1, tab = Weapons, quickAt = 0;
     int filter[kTabs] = {}, sort[kTabs] = {}, row[kTabs] = {}, loAt = 0, leftAt = -1, detail = 0;
     uint32_t sel[kTabs] = {};
@@ -305,21 +306,31 @@ void ask(Dialog d) {
     S.dialogs.push_back(std::move(d));
 }
 void shut() { if (!S.dialogs.empty()) S.dialogs.pop_back(); }
-bool able() {  // only the one you are can change clothes or guns
+bool able() {  // only the one you are can change guns
     if (playing()) return true;
     say(std::string("Switch to ") + kPeople[S.who] + " in the game first", true);
     return false;
 }
+bool ableToDress() {  // you, or the other one when they are with you
+    if (playing() || S.beside) return true;
+    say(std::string(kPeople[S.who]) + " isn't with you: switch to " + (S.who ? "her" : "him") + " in the game first", true);
+    return false;
+}
+Ped bodyOf(int who) {  // you, or the other one beside you
+    const Ped m = game_::me();
+    return game_::who(m) == who ? m : game_::other(who);
+}
 using Look = std::shared_ptr<std::vector<uint32_t>>;
-void putOn(Loadout l, bool clothes, bool guns, Look keep = nullptr) {
-    const auto on = worn(game_::pieces(S.bag.who[S.me].clothes));
-    if (!l.clothes.empty() && covered(S.me, on))  // what it leaves bare stays as it is
-        for (size_t i = 0; i < on.size() && !covered(S.me, l.clothes); ++i)
+void putOn(Loadout l, bool clothes, bool guns, Look keep = nullptr, int who = -1) {
+    if (who < 0) who = S.me;
+    if (who != S.me) guns = false;  // the other one's guns stay with them
+    const auto on = worn(game_::pieces(S.bag.who[who].clothes));
+    if (!l.clothes.empty() && covered(who, on))  // what it leaves bare stays as it is
+        for (size_t i = 0; i < on.size() && !covered(who, l.clothes); ++i)
             if (const int b = clothKind(on[i]).bit; b >= 4 && b <= 7) l.clothes.push_back(on[i]);
-    const int who = S.me;
     later([=] {
-        const Ped p = game_::me();
-        if (game_::who(p) != who) return std::string("Not possible right now");
+        const Ped p = bodyOf(who);
+        if (!game_::there(p)) return std::string(kPeople[who]) + " isn't with you any more";
         if (!game_::fit(p)) return game_::whyNot(p);
         std::string e;
         if (keep) *keep = act::look(p);
@@ -329,13 +340,13 @@ void putOn(Loadout l, bool clothes, bool guns, Look keep = nullptr) {
         return e;
     });
 }
-void putBack(const Loadout& was, bool guns, const Look& look) {
-    if (!was.clothes.empty() || look->empty()) return putOn(was, true, guns);
-    const int who = S.me;  // nothing of their own was on: what the game had dressed them in
-    if (guns) putOn(was, false, true);
+void putBack(const Loadout& was, bool guns, const Look& look, int who = -1) {
+    if (who < 0) who = S.me;
+    if (!was.clothes.empty() || look->empty()) return putOn(was, true, guns, nullptr, who);
+    if (guns) putOn(was, false, true);  // nothing of their own was on: what the game had dressed them in
     later([=] {
-        const Ped p = game_::me();
-        if (game_::who(p) != who) return std::string("Not possible right now");
+        const Ped p = bodyOf(who);
+        if (!game_::there(p)) return std::string(kPeople[who]) + " isn't with you any more";
         return game_::fit(p) ? act::dressAs(p, who, *look) : game_::whyNot(p);
     });
 }
@@ -397,25 +408,25 @@ void hold(uint32_t item) {  // in your hand, or out of it
     say(to ? nameOf(to) + " in your hand" : "Your hands are empty", false, true);
 }
 void wearIt(uint32_t item) {
-    if (!able()) return;
+    if (!ableToDress()) return;
     const Card* c = cardOf(Clothes, item);
     const bool off = c && c->on;
     for (const game_::Garment& g : person().clothes)
         if (g.item == item && off && !canGoBare(g.slot)) return say("Pick another one to wear instead", true);
     if (off) {
         auto rest = worn(game_::pieces(person().clothes));
-        const bool was = covered(S.me, rest);
+        const bool was = covered(S.who, rest);
         std::erase(rest, item);
-        if (was && !covered(S.me, rest)) return say("Pick another one to wear instead", true);
+        if (was && !covered(S.who, rest)) return say("Pick another one to wear instead", true);
     }
     Loadout before;
     before.clothes = worn(game_::pieces(person().clothes));
     before.setsGuns = false;
-    const int who = S.me;
+    const int who = S.who;
     const Look look = std::make_shared<std::vector<uint32_t>>();
     later([=] {
-        const Ped p = game_::me();
-        if (game_::who(p) != who) return std::string("Not possible right now");
+        const Ped p = bodyOf(who);
+        if (!game_::there(p)) return std::string(kPeople[who]) + " isn't with you any more";
         if (!game_::fit(p)) return game_::whyNot(p);
         *look = act::look(p);
         const std::string e = act::wearOne(p, who, item);
@@ -423,8 +434,8 @@ void wearIt(uint32_t item) {
         act::wear(p, who, before.clothes);
         return std::string("That leaves you bare: pick the rest first");
     });
-    undoable([=] { putBack(before, false, look); });
-    say(off ? nameOf(item) + " is off" : "Wearing " + nameOf(item), false, true);
+    undoable([=] { putBack(before, false, look, who); });
+    say(off ? nameOf(item) + " is off" : (who == S.me ? "Wearing " : std::string(kPeople[who]) + " wears ") + nameOf(item), false, true);
 }
 void close();
 void useIt(uint32_t item) {
@@ -573,6 +584,16 @@ void newLoadout() {
     rename();
 }
 void wearLoadout(const Loadout& l) {
+    if (!playing() && S.beside && !l.clothes.empty()) {  // the other one beside you: the clothes; the guns stay with them
+        const int who = S.who;
+        Loadout before;
+        before.clothes = worn(game_::pieces(person().clothes));
+        before.setsGuns = false;
+        const Look look = std::make_shared<std::vector<uint32_t>>();
+        undoable([=] { putBack(before, false, look, who); });
+        putOn(l, true, false, look, who);
+        return say(std::string(kPeople[who]) + " wears " + l.name, false, true);
+    }
     if (!able()) return;
     if (isOn(l)) return say("You already have it on");
     const Loadout before = wornNow();
@@ -871,7 +892,7 @@ void settings() {
     add("Size of the cards", &Store::size, {"Small", "Medium", "Large"});
     add("Names on the cards", &Store::names, {"Off", "On"});
     add("Keep guns on your back out of sight", &Store::hideGuns, {"Off", "On"});
-    add("Slow the world while this is open", &Store::slow, {"Off", "On"});
+    add("The world while this is open", &Store::slow, {"Goes on", "Stands still"});
     add("Button pictures", &Store::buttons, {"Automatic", "Keyboard", "Controller"});
     d.is.push_back({"Done", pic::check, [] { shut(); }});
     ask(std::move(d));

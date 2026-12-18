@@ -57,7 +57,7 @@ void control(bool ours) {  // keeps every button of the controller from moving y
 }
 void slow(bool on) {
     if (on == g_slow) return;
-    vh::invoke<void>(0xAF7AB7A9697D509Full, on ? .15f : 1.0f);
+    vh::invoke<void>(0xAF7AB7A9697D509Full, on ? 0.0f : 1.0f);  // the world stands still, as in the game's own pause menu
     g_slow = on;
 }
 // While the mod is unloaded it can't ask the game for anything. So it leaves a note, and the next one tidies up.
@@ -421,7 +421,7 @@ void turn() {
         return art::finish();
     }
     control(true);
-    slow(store().slow && S.tab != Clothes && !H->busy());
+    slow(store().slow && !H->busy());
     if (now() - S.readAt > 1000 && !H->busy()) refresh(me, false);
     if (const std::string s = H->said(); !s.empty()) {
         if (S.canUndo && !S.undo.empty()) S.undo.pop_back();  // it didn't happen
@@ -440,10 +440,16 @@ void turn() {
     if (S.open) useArrows();
     if (!S.open) return art::finish();
 
-    if (S.tab == Clothes && playing() && game_::fit(me)) {
-        if (!cam::running() && !S.noRoom) S.noRoom = !cam::start(me);
+    const Ped them = playing() ? Ped{} : game_::other(S.who);
+    S.beside = game_::there(them);
+    if (S.tab == Clothes && (S.beside || (playing() && game_::fit(me)))) {
+        const Ped shown = S.beside ? them : me;  // the other one, when they are with you
+        static Ped seen{};
+        if (cam::running() && shown != seen) { cam::stop(seen); S.noRoom = false; }
+        seen = shown;
+        if (!cam::running() && !S.noRoom) S.noRoom = !cam::start(shown);
         const Card* c = current();
-        cam::frame(me, c ? clothKind(c->item).at : cam::On::Body, S.turn);
+        cam::frame(shown, c ? clothKind(c->item).at : cam::On::Body, S.turn);
     } else {
         cam::stop(me);
         S.noRoom = false;

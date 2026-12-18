@@ -204,9 +204,33 @@ void drawOnYou() {
         ++i;
     }
 }
+// ---- The cards -------------------------------------------------------------------------------------------------------
+struct Grid { float x, y, w, cw, ch; int columns, rows; };
+constexpr float kGap = 6;
+Grid gridOf(int tab) {
+    Grid g{};
+    // Smaller cards take less of the screen: the cards keep to the right, and you can be seen at the left.
+    const int size = std::clamp(store().size, 0, 2);
+    constexpr float kCard[2][3] = {{93, 118, 159}, {86, 122, 154}};  // Clothes, the rest
+    g.y = 98;
+    if (tab == Loadouts) {
+        g.columns = 2;
+        g.rows = 3;
+        g.w = 644;
+        g.cw = (g.w - 10 - kGap) / 2;
+    } else {
+        g.columns = (tab == Clothes ? "\3\3\3" : "\4\4\4")[size];
+        g.rows = "\6\5\4"[size];
+        g.cw = kCard[tab == Clothes ? 0 : 1][size];
+        g.w = 10 + float(g.columns) * g.cw + float(g.columns - 1) * kGap;
+    }
+    g.x = 920 - g.w;
+    g.ch = (566 - float(g.rows - 1) * kGap) / float(g.rows);
+    return g;
+}
 void drawStage() {  // the real you stands here: the camera sees to that
     g_left.clear();
-    hot(24, 98, 388, 566, kStage, 0, 0, {});
+    hot(24, 98, gridOf(Clothes).x - 32, 566, kStage, 0, 0, {});
     int i = 0;
     for (const Card& c : S.cards[Clothes]) {
         if (!c.on || i > 10) continue;
@@ -221,21 +245,6 @@ void drawStage() {  // the real you stands here: the camera sees to that
     }
 }
 
-// ---- The cards -------------------------------------------------------------------------------------------------------
-struct Grid { float x, y, w, cw, ch; int columns, rows; };
-constexpr float kGap = 6;
-Grid gridOf(int tab) {
-    Grid g{};
-    g.x = tab == Clothes ? 420.0f : 276.0f;
-    g.w = tab == Clothes ? 500.0f : 644.0f;
-    g.y = 98;
-    const int size = std::clamp(store().size, 0, 2);
-    g.columns = tab == Loadouts ? 2 : (tab == Clothes ? "\5\4\3" : "\7\5\4")[size];
-    g.rows = tab == Loadouts ? 3 : "\6\5\4"[size];
-    g.cw = (g.w - 10 - float(g.columns - 1) * kGap) / float(g.columns);
-    g.ch = (566 - float(g.rows - 1) * kGap) / float(g.rows);
-    return g;
-}
 int countOf(int tab) { return tab == Loadouts ? int(loadouts().size()) + (playing() ? 1 : 0) : int(S.list.size()); }
 int selectedAt() {
     if (S.tab == Loadouts) return S.loAt;
@@ -357,6 +366,8 @@ std::vector<Action> actions() {
         if (playing()) {
             add("Put it all on", pic::shirt, "Enter", "A", mainThing);
             add("Save over it with what I have on", pic::set, "X", "X", secondThing);
+        } else if (S.beside && !loadouts()[size_t(S.loAt)].clothes.empty()) {
+            add(S.who ? "Dress her in it" : "Dress him in it", pic::shirt, "Enter", "A", mainThing);
         }
         add("Rename", pic::book, "R", "Y", rename);
         add("More", pic::more, "M", "hold A", moreThings);
@@ -371,7 +382,7 @@ std::vector<Action> actions() {
         if (c->on) add(c->held ? "Out of your hand" : "Take it in hand", pic::gun, "Enter", "A", mainThing);
         else if (moves) add("Carry it", pic::me, "Enter", "A", mainThing);
         if (c->on && moves) add("Put it away", pic::lock, "X", "X", secondThing);
-    } else if (S.tab == Clothes && playing()) {
+    } else if (S.tab == Clothes && (playing() || S.beside)) {
         add(c->on ? "Take it off" : "Wear it", pic::shirt, "Enter", "A", mainThing);
     } else if (S.tab == Items) {
         const bag::Thing* t = thing(S.who, item);
@@ -469,7 +480,7 @@ void drawDetails() {
         for (const game_::Garment& g : person().clothes)
             if (g.item == c->item) {
                 const uint32_t was = pieceAt(worn(game_::pieces(person().clothes)), game_::pieces(person().clothes), layerOf(g.slot));
-                if (was) for (const std::string& l : art::lines("Instead of your " + nameOf(was), 13, kInW)) { art::text(l, kIn, y + 7, 13, kSoft); y += 19; }
+                if (was) for (const std::string& l : art::lines((playing() ? "Instead of your " : S.who ? "Instead of her " : "Instead of his ") + nameOf(was), 13, kInW)) { art::text(l, kIn, y + 7, 13, kSoft); y += 19; }
                 break;
             }
     if (lo && S.loAt < int(loadouts().size())) {
@@ -518,7 +529,7 @@ bool takes(const Hot& from, const Hot& to) {
     const bool mine = cardOf(Clothes, item) || (w && w->gun.kind != Kind::Other);  // what a loadout is made of
     if (to.zone == kTabZ) return mine && to.n == Loadouts;
     if (w) return playing() && (from.zone == kGridZ ? left && (w->gun.carried || (mine && !w->stored)) : grid && mine);
-    if (const Card* c = cardOf(Clothes, item)) return playing() && (c->on ? grid && from.zone == kLeft : left);
+    if (const Card* c = cardOf(Clothes, item)) return (playing() || S.beside) && (c->on ? grid && from.zone == kLeft : left);
     if (const Card* c = cardOf(Items, item)) return to.zone == kWho ? to.n != S.who && c->count : from.zone == kGridZ && left && c->theirs;
     return false;
 }

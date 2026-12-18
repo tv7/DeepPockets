@@ -1,6 +1,6 @@
-# Deep Pockets: where it stands (2026-12-17)
+# Deep Pockets: where it stands (2026-12-18)
 
-1.1.0 is released: github.com/tv7/DeepPockets. It takes the place of One Wheel. Everything in the README was tried in the game.
+1.2.0 is released: github.com/tv7/DeepPockets. It takes the place of One Wheel. Everything in the README was tried in the game.
 
 **Build and try:** `sh build.sh`; the picture maker: `cargo build --release` in `pictures`. On the author's PC `lab/dp.sh` builds,
 installs and reloads it in the running game (`lab/` isn't in the repo). The recipes are made with `lab/recipe-src` (see HOW.txt there).
@@ -13,6 +13,11 @@ take off, undo, Loadouts (save, change, copy, rename, delete), carry and put awa
 foot, on a motorbike, in a car; crouching; pausing with the screen open; cold start; clothes and handguns after a restart.
 1.1.0: a first start with no pictures at all (134 made in 16 s while playing, shown as they come, no stutter); Collection pictures;
 swimming (screen opens, changes say "Not while swimming"); police shooting at you with the screen open; a loading screen.
+1.2.0: the world stands still (SET_TIME_SCALE 0: GET_FRAME_TIME reads 0.0003; it runs again while a change is made, and the
+camera glides on the real clock); dressing Jason beside Lucia (one piece, a Loadout, both undone): the other one's ped
+(`_GET_PERSCHAR_PED_INDEX`) has an inventory of its own, so the same dressing works on it; smaller cards leave room on the left.
+The other one is often a companion who follows you: taking that ped away (`_FORCE_DESPAWN_PERSCHAR`) makes the game send a text
+("Where you at?") and spawn them again. Deep Pockets never spawns or removes them: it only dresses them when they are there.
 
 ## Not tried
 - A real arrest: an officer told to arrest Jason (TASK_ARREST_PED) shot at him instead, and Kerosene's Never Wanted is on in the

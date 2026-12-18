@@ -8,6 +8,7 @@
 namespace dp::game_ {
 Ped me();
 bool there(const Ped& p);
+Ped other(int who);             // their body when they are with you (near, on their feet, not in a car); else none
 int who(const Ped& p);          // 0 Jason, 1 Lucia, -1 someone else
 bool fit(const Ped& p);         // alive, on your feet, not swimming, not arrested: you could change now
 std::string whyNot(const Ped& p);  // why not fit, in a few words

@@ -100,6 +100,16 @@ int who(const Ped& p) {
     return -1;
 }
 bool there(const Ped& p) { return ::game::exists(p); }
+Ped other(int who) {
+    if (who < 0) return {};
+    const Entity c = PERSCHAR::VI_GET_PERSISTENT_CHARACTER(who ? kLucia : kJason);
+    if (!c.valid()) return {};
+    const Ped p = PERSCHAR::_GET_PERSCHAR_PED_INDEX(c), m = me();
+    if (!::game::exists(p) || p == m || ENTITY::IS_ENTITY_DEAD(p) || PED::IS_PED_IN_ANY_VEHICLE(p, TRUE, FALSE, FALSE)) return {};
+    const Vector3 a = ENTITY::GET_ENTITY_COORDS(p, TRUE), b = ENTITY::GET_ENTITY_COORDS(m, TRUE);
+    const float dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z;
+    return dx * dx + dy * dy + dz * dz < 25.0f * 25.0f ? p : Ped{};
+}
 bool fit(const Ped& p) {
     return ::game::exists(p) && !ENTITY::IS_ENTITY_DEAD(p) && !PED::IS_PED_SWIMMING(p) && !PED::IS_PED_RAGDOLL(p) &&
            !PLAYER::IS_PLAYER_BEING_ARRESTED_C7F3();
