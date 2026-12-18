@@ -1,6 +1,6 @@
 # Deep Pockets: where it stands (2026-12-18)
 
-1.3.0 is released: github.com/tv7/DeepPockets. It takes the place of One Wheel. Everything in the README was tried in the game.
+1.5.1 is released: github.com/tv7/DeepPockets. It takes the place of One Wheel. Everything in the README was tried in the game.
 
 **Build and try:** `sh build.sh`; the picture maker: `cargo build --release` in `pictures`. On the author's PC `lab/dp.sh` builds,
 installs and reloads it in the running game (`lab/` isn't in the repo). The recipes are made with `lab/recipe-src` (see HOW.txt there).
@@ -23,13 +23,13 @@ start with a jump already, and Xbox pads through its import of `XInputGetState`;
 Tried with a virtual pad: right stick turns the camera with the screen shut, not with it open; the d-pad still walks the cards.
 The clock stops too (`PAUSE_CLOCK`, unless a mission had stopped it). **Never `SET_GAME_PAUSED`:** it stops every plugin's script,
 ours too, so nothing can un-pause it again (the game had to be restarted). Another window over the game: nothing is drawn,
-because ViceHook hides the words then. Jason and Lucia stay at the top left (the owner prefers it there), with C or View beside them.
-1.4.0: the world goes on again (owner: stopping it looked sloppy, as it had to run for each change; the cinematic camera ignored it).
+because ViceHook hides the words then. Jason and Lucia stay at the top left (preferred in testing), with C or View beside them.
+1.4.0: the world goes on again (stopping it looked rough in play: as it had to run for each change; the cinematic camera ignored it).
 The time scale and the clock are left alone; `tidy()` still un-pauses a clock that 1.3 stopped. The controller stays the screen's.
 Safety instead (`game::danger`): the screen won't open, and closes at once, while swimming, falling (or parachuting, ragdoll),
 climbing, in a car above 2 m/s, or when health drops. The quick row is allowed in the water and while climbing, not falling or
 driving. Tried: health 140 -> 125 closes it ("Closed: you are hurt"); in the water N says "Not while swimming", and the quick row
-put Loadout 2 on while swimming. Owner: no slow motion for the quick row either.
+put Loadout 2 on while swimming. No slow motion for the quick row either: it should be quick.
 1.5.0: watch faces. A watch's face is printed in its colour map, but the model's own face points at a plain spot: the game
 shows the face on the glass (the only shader named 0x1F747353, watches only). The picture maker lays the printed face onto
 that glass (`face()` in pictures/src/draw.rs) with two hands at ten past ten (not on the digital ones). Where each face sits

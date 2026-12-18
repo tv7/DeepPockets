@@ -31,9 +31,12 @@ One plugin, two scripts: **main** draws the screen and reads your hands every fr
 - While the game is paused, scripts rest. The screen is simply back afterwards.
 - **Pictures:** the mod writes `pictures/want.txt` (one item code a line) and starts the maker below normal priority, never two at
   once, at most every 5 s. Each thing is asked for once a session. The maker writes `X.part` and renames it, so a half picture is
-  never read. The mod looks for a missing picture twice a second while the maker runs. 134 pictures: 16 s with the game running.
+  never read. The mod looks for a missing picture twice a second while the maker runs. 136 pictures: 13 s with the game running, from an empty start.
 - **Stepping aside:** `ANIMSCENE::_IS_CUTSCENE_PLAYING` (true in the opening scene after a load), being arrested, dead or dying, a
   black screen, a loading screen, a switch between Jason and Lucia: the screen closes and doesn't open. Without the loading-screen
   check its words stayed over the game's loading picture.
-- **Swimming:** the screen opens, but wearing and carrying say "Not while swimming": the game refuses them in the water.
+- **Safety:** the world goes on while the screen holds the controller, so it doesn't open, and closes at once, while swimming,
+  falling, climbing, in a moving car, or when health drops (`game::danger`). The quick row works in the water and while climbing.
+- **The controller** is the screen's alone while it's open (`padblock`): larp reads pads through SDL3 and XInput, and those calls
+  see an untouched pad; calls from ViceHook, which feeds the mod, still see the real one.
 - Undo keeps what you wore as a list of pieces; when a mission dressed you in something you don't own, it keeps the look itself.
