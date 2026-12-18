@@ -10,8 +10,8 @@ Everything you own in GTA VI, on one screen: weapons, clothes, items, Loadouts a
 - **See it on you.** In Clothes the camera stands in front of your character and moves to the hat, the watch or the shoes you pick.
 - **Dress the other one.** When Jason or Lucia is with you, pick them at the top left: the camera turns to them, and you change their
   clothes or put a Loadout on them without switching.
-- **The world stands still** while the screen is open, clock included, and your controller only works the screen. One switch in the
-  settings lets the world go on.
+- **Your controller works only the screen** while it's open; the world goes on. For your safety the screen doesn't open, and
+  closes at once, while you swim, fall, climb or drive, and when you get hurt.
 - **Quick row:** hold **N** (or **RB + up**) anywhere in the game to put on a Loadout without opening the screen.
 - **Loadouts.** Clothes and guns saved together, as many as you like, put on in one press.
 - **Give and take.** Hand Zombix or cigarettes to the other one and back. It tells you what each of them can hold.
@@ -96,7 +96,7 @@ Open `ViceHook.log` in the `mods` folder and look for `DeepPockets`.
 
 With the mouse you can also drag: a gun onto a place, a thing off you, an item onto Lucia, a shirt onto a Loadout.
 
-The cog at the top right holds the settings: size of the cards, names on them, hiding guns on your back, whether the world stands still while it's open, button pictures.
+The cog at the top right holds the settings: size of the cards, names on them, hiding guns on your back, button pictures.
 
 ## Good to know
 - **Nothing gets lost.** A gun you put away goes to your storage with its bullets and attachments. Undo takes back a change.

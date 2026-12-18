@@ -106,6 +106,7 @@ struct Dialog {
 };
 struct State {
     bool open = false, quick = false, quickPad = false, quickMoved = false, pad = false, restKeys = false, noRoom = false;
+    int hp = 0;                           // your health when it opened: hurt, and it closes
     bool beside = false;                   // the other one is with you: you can dress them here
     int me = -1, who = -1, tab = Weapons, quickAt = 0;
     int filter[kTabs] = {}, sort[kTabs] = {}, row[kTabs] = {}, loAt = 0, leftAt = -1, detail = 0;
@@ -898,7 +899,6 @@ void settings() {
     add("Size of the cards", &Store::size, {"Small", "Medium", "Large"});
     add("Names on the cards", &Store::names, {"Off", "On"});
     add("Keep guns on your back out of sight", &Store::hideGuns, {"Off", "On"});
-    add("The world while this is open", &Store::slow, {"Goes on", "Stands still"});
     add("Button pictures", &Store::buttons, {"Automatic", "Keyboard", "Controller"});
     d.is.push_back({"Done", pic::check, [] { shut(); }});
     ask(std::move(d));

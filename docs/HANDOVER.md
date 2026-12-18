@@ -24,6 +24,12 @@ Tried with a virtual pad: right stick turns the camera with the screen shut, not
 The clock stops too (`PAUSE_CLOCK`, unless a mission had stopped it). **Never `SET_GAME_PAUSED`:** it stops every plugin's script,
 ours too, so nothing can un-pause it again (the game had to be restarted). Another window over the game: nothing is drawn,
 because ViceHook hides the words then. Jason and Lucia stay at the top left (the owner prefers it there), with C or View beside them.
+1.4.0: the world goes on again (owner: stopping it looked sloppy, as it had to run for each change; the cinematic camera ignored it).
+The time scale and the clock are left alone; `tidy()` still un-pauses a clock that 1.3 stopped. The controller stays the screen's.
+Safety instead (`game::danger`): the screen won't open, and closes at once, while swimming, falling (or parachuting, ragdoll),
+climbing, in a car above 2 m/s, or when health drops. The quick row is allowed in the water and while climbing, not falling or
+driving. Tried: health 140 -> 125 closes it ("Closed: you are hurt"); in the water N says "Not while swimming", and the quick row
+put Loadout 2 on while swimming. Owner: no slow motion for the quick row either.
 
 ## Not tried
 - A real arrest: an officer told to arrest Jason (TASK_ARREST_PED) shot at him instead, and Kerosene's Never Wanted is on in the

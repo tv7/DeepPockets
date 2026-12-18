@@ -111,7 +111,7 @@ Ped other(int who) {
     return dx * dx + dy * dy + dz * dz < 25.0f * 25.0f ? p : Ped{};
 }
 bool fit(const Ped& p) {
-    return ::game::exists(p) && !ENTITY::IS_ENTITY_DEAD(p) && !PED::IS_PED_SWIMMING(p) && !PED::IS_PED_RAGDOLL(p) &&
+    return ::game::exists(p) && !ENTITY::IS_ENTITY_DEAD(p) && !PED::IS_PED_RAGDOLL(p) &&  // in the water too: the quick row
            !PLAYER::IS_PLAYER_BEING_ARRESTED_C7F3();
 }
 
@@ -121,6 +121,15 @@ std::string whyNot(const Ped& p) {
     if (PLAYER::IS_PLAYER_BEING_ARRESTED_C7F3()) return "Not while being arrested";
     if (PED::IS_PED_RAGDOLL(p)) return "Not while falling";
     return "Not possible right now";
+}
+const char* danger(const Ped& p, bool quick) {  // the world goes on while the screen holds your controller: never where that can kill you
+    if (!::game::exists(p)) return nullptr;
+    if (!quick && (PED::IS_PED_SWIMMING(p) || PED::IS_PED_SWIMMING_UNDER_WATER(p))) return "Not while swimming";
+    if (PED::IS_PED_FALLING(p) || PED::IS_PED_IN_PARACHUTE_FREE_FALL(p) || PED::GET_PED_PARACHUTE_STATE(p) > 0 || PED::IS_PED_RAGDOLL(p))
+        return "Not while falling";
+    if (!quick && (PED::IS_PED_CLIMBING(p) || PED::_IS_PED_CLIMBING_LADDER(p))) return "Not while climbing";
+    if (PED::IS_PED_IN_ANY_VEHICLE(p, FALSE, FALSE, FALSE) && ENTITY::GET_ENTITY_SPEED(p) > 2.0f) return "Not while moving: stop first";
+    return nullptr;
 }
 bool busy(const Ped& p) {
     const int player = vh::invoke<int>(0xBE0F39BFDF49C015ull);

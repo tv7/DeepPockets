@@ -307,7 +307,7 @@ bool number(std::string_view t, int64_t* v) {
     return r.ec == std::errc() && r.ptr == t.data() + t.size();
 }
 struct Setting { const char* name; int Store::*at; int most; };
-constexpr Setting kSettings[] = {{"size", &Store::size, 2}, {"names", &Store::names, 1}, {"hideguns", &Store::hideGuns, 1}, {"slow", &Store::slow, 1}, {"buttons", &Store::buttons, 2}};
+constexpr Setting kSettings[] = {{"size", &Store::size, 2}, {"names", &Store::names, 1}, {"hideguns", &Store::hideGuns, 1}, {"buttons", &Store::buttons, 2}};
 }  // namespace
 
 std::string write(const Store& v) {

@@ -10,8 +10,11 @@ Ped me();
 bool there(const Ped& p);
 Ped other(int who);             // their body when they are with you (near, on their feet, not in a car); else none
 int who(const Ped& p);          // 0 Jason, 1 Lucia, -1 someone else
-bool fit(const Ped& p);         // alive, on your feet, not swimming, not arrested: you could change now
+bool fit(const Ped& p);         // alive, not falling over, not arrested: you could change now (in the water too)
 std::string whyNot(const Ped& p);  // why not fit, in a few words
+// Where holding your controller could kill you, in words; else nullptr. The screen: swimming, falling, climbing, a moving car.
+// The quick row (a moment, then a Loadout): only falling and a moving car.
+const char* danger(const Ped& p, bool quick);
 bool busy(const Ped& p);        // a cutscene, an arrest, death, a black screen, a switch: the screen steps aside
 
 bool carries(const Ped& p, uint32_t gun);
