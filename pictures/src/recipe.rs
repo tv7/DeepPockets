@@ -64,6 +64,9 @@ pub struct Recipe {
     /// the colour of its glass; none: look through it
     pub glass: Option<[u8; 3]>,
     pub crop: Option<(usize, f32, f32)>,
+    /// a watch's face, printed in its colours but shown by the game on its glass: middle across, middle down, half its
+    /// size (all as parts of the picture), and whether it gets hands (not on a digital one)
+    pub dial: Option<[f32; 4]>,
 }
 #[derive(Deserialize)]
 pub struct Book {

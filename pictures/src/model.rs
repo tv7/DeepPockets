@@ -41,6 +41,8 @@ pub struct Drawable {
     pub geometries: Vec<Geometry>,
     /// Per shader, its diffuse texture's hash (the texture stores' key).
     pub diffuse: Vec<Option<u64>>,
+    /// Per shader, the hash that names it (the shader's first word).
+    pub kinds: Vec<u32>,
     /// The skeleton's bones, parents first, then the bones a model names that the skeleton lacks.
     /// Empty with geometries that follow bones: those of the drawable before it (see `join`).
     pub bones: Vec<Bone>,
@@ -102,16 +104,16 @@ pub fn drawables(d: &[u8], virt: usize) -> Result<Vec<Drawable>> {
     ensure!(virt <= d.len(), "virtual block past the end");
     let r = R { d, virt };
     let mut out = Vec::new();
-    let mut first_shaders: Option<Vec<Option<u64>>> = None;
+    let mut first_shaders: Option<(Vec<Option<u64>>, Vec<u32>)> = None;
     for o in (0..virt.saturating_sub(0x60)).step_by(16) {
         let Some(models) = r.v(o + 0x50).and_then(|l| r.models(l)) else { continue };
         let sg = r.u64(o + 0x10)?;
-        let diffuse = match r.v(o + 0x10) {
-            Some(sg) => shaders(&r, sg)?,
+        let (diffuse, kinds) = match r.v(o + 0x10) {
+            Some(sg) => (shaders(&r, sg)?, kinds(&r, sg)),
             None if sg == 0 => first_shaders.clone().unwrap_or_default(),
             None => continue,
         };
-        first_shaders.get_or_insert_with(|| diffuse.clone());
+        first_shaders.get_or_insert_with(|| (diffuse.clone(), kinds.clone()));
         let mut bones = match r.v(o + 0x18) {
             Some(s) => skeleton(&r, s).unwrap_or_else(|e| {
                 eprintln!("skeleton at 0x{s:x}: {e:#}");
@@ -142,7 +144,7 @@ pub fn drawables(d: &[u8], virt: usize) -> Result<Vec<Drawable>> {
             // geometry for a joined part)
             geometries.iter_mut().for_each(|g| (g.joints, g.weights) = (Vec::new(), Vec::new()));
         }
-        out.push(Drawable { geometries, diffuse, bones, name: String::new() });
+        out.push(Drawable { geometries, diffuse, kinds, bones, name: String::new() });
     }
     Ok(out)
 }
@@ -234,6 +236,12 @@ fn shaders(r: &R, sg: usize) -> Result<Vec<Option<u64>>> {
         out.push(found);
     }
     Ok(out)
+}
+
+/// Per shader of the shader group at `sg`, the hash that names it; 0 where it can't be read.
+fn kinds(r: &R, sg: usize) -> Vec<u32> {
+    let (Some(a), Ok(n)) = (r.v(sg + 0x10), r.u16(sg + 0x18)) else { return Vec::new() };
+    (0..n as usize).map(|i| r.v(a + 8 * i).and_then(|s| r.u32(s).ok()).unwrap_or(0)).collect()
 }
 
 fn geometry(r: &R, g: usize, shader: usize) -> Result<Geometry> {

@@ -30,6 +30,13 @@ Safety instead (`game::danger`): the screen won't open, and closes at once, whil
 climbing, in a car above 2 m/s, or when health drops. The quick row is allowed in the water and while climbing, not falling or
 driving. Tried: health 140 -> 125 closes it ("Closed: you are hurt"); in the water N says "Not while swimming", and the quick row
 put Loadout 2 on while swimming. Owner: no slow motion for the quick row either.
+1.5.0: watch faces. A watch's face is printed in its colour map, but the model's own face points at a plain spot: the game
+shows the face on the glass (the only shader named 0x1F747353, watches only). The picture maker lays the printed face onto
+that glass (`face()` in pictures/src/draw.rs) with two hands at ten past ten (not on the digital ones). Where each face sits
+is in tools/watch_faces.py (run it on recipes.json.gz after making the recipes again): found from the blue of each mask, the
+rest from the sister model with the same layout, all 23 checked by eye. Pictures made before are removed at the first start
+(photos.cpp `renew`, pictures/edition.txt = 2) and made again; a picture the game has open can't be removed, so it waits for
+the next start.
 
 ## Not tried
 - A real arrest: an officer told to arrest Jason (TASK_ARREST_PED) shot at him instead, and Kerosene's Never Wanted is on in the

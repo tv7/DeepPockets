@@ -178,7 +178,56 @@ impl<'a> Cloth<'a> {
 }
 
 struct Corner { p: V3, n: V3, uv: [f32; 2], uv2: Option<[f32; 2]> }
-struct Tri { c: [Corner; 3], tex: Option<Arc<Tex>>, glass: bool }
+struct Tri { c: [Corner; 3], tex: Option<Arc<Tex>>, glass: bool, ink: Option<V3> }
+
+/// A watch's face: its glass with the face laid on it, 12 o'clock up (+z) and 3 o'clock to +x, and two hands at ten past ten.
+fn face(g: &crate::model::Geometry, at: [f32; 3], hands: bool, cloth: &Cloth) -> Vec<Tri> {
+    let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
+    for p in &g.positions {
+        for k in 0..3 {
+            lo[k] = lo[k].min(p[k]);
+            hi[k] = hi[k].max(p[k]);
+        }
+    }
+    let mid: V3 = std::array::from_fn(|k| (lo[k] + hi[k]) / 2.0);
+    let rad = (hi[0] - lo[0]).max(hi[2] - lo[2]) / 2.0;
+    if !(rad > 1e-5) {
+        return Vec::new();
+    }
+    let [cu, cv, half] = at;
+    let uv = |p: V3| [cu + (p[0] - mid[0]) / rad * half, cv - (p[2] - mid[2]) / rad * half];
+    // the side it faces: where its normals point
+    let ny: f32 = g.normals.iter().map(|n| n[1]).sum();
+    let front: V3 = [0.0, if ny > 0.0 { 1.0 } else { -1.0 }, 0.0];
+    let corner = |p: V3, uv: [f32; 2]| Corner { p, n: front, uv, uv2: None };
+    let mut out: Vec<Tri> = g.indices.chunks_exact(3).map(|t| {
+        let c = [0, 1, 2].map(|k| { let p = g.positions[t[k] as usize]; corner(p, uv(p)) });
+        Tri { c, tex: None, glass: false, ink: None }
+    }).collect();
+    if hands {
+        // dark hands on a light face, light ones on a dark face
+        let mut light = 0.0;
+        for k in 0..12 {
+            let a = k as f32 * 0.5236;
+            let c = cloth.colour([cu + a.sin() * half * 0.55, cv - a.cos() * half * 0.55], None, 0.002);
+            light += (0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]) / 12.0;
+        }
+        let ink = if light > 0.42 { [0.07, 0.07, 0.08] } else { [0.93, 0.93, 0.9] };
+        let top = if front[1] < 0.0 { lo[1] } else { hi[1] };
+        for (deg, len, width, lift) in [(-56.0f32, 0.5f32, 0.085f32, 0.0002f32), (50.0, 0.76, 0.055, 0.00035)] {
+            let a = deg.to_radians();
+            let d = [a.sin(), a.cos()];
+            let s = [d[1] * width * rad / 2.0, -d[0] * width * rad / 2.0];
+            let y = top + front[1] * lift;
+            let at = |along: f32, side: f32| [mid[0] + d[0] * along * rad + s[0] * side, y, mid[2] + d[1] * along * rad + s[1] * side];
+            let q = [at(-0.14, -1.0), at(-0.14, 1.0), at(len, 0.6), at(len, -0.6)];
+            for t in [[0, 1, 2], [0, 2, 3]] {
+                out.push(Tri { c: t.map(|k| corner(q[k], [cu, cv])), tex: None, glass: false, ink: Some(ink) });
+            }
+        }
+    }
+    out
+}
 
 fn reach(pts: &[V3], a: V3) -> (f32, f32) {
     pts.iter().map(|&p| dot(p, a)).fold((f32::MAX, f32::MIN), |(a, b), v| (a.min(v), b.max(v)))
@@ -271,6 +320,9 @@ fn photo(t: &Tex, size: usize) -> Option<Vec<u8>> {
     Some(px)
 }
 
+/// The shader of a watch's glass (only watches have it): the game shows the face on it.
+const WATCH_GLASS: u32 = 0x1F74_7353;
+
 /// Points across one pixel.
 const FINE: usize = 3;
 
@@ -284,6 +336,13 @@ pub fn draw(r: &Recipe, ds: &[Drawable], stores: &Stores, raw: &[u8], size: usiz
     let mut tris = Vec::new();
     for d in ds {
         for g in &d.geometries {
+            // a watch's glass: the game shows the face on it, printed in the watch's colours
+            if d.kinds.get(g.shader) == Some(&WATCH_GLASS) {
+                if let Some([u, v, half, hands]) = r.dial {
+                    tris.extend(face(g, [u, v, half], hands != 0.0, &cloth));
+                }
+                continue;
+            }
             let tex = if prop && r.tint.is_none() { d.diffuse.get(g.shader).copied().flatten().filter(|&h| h != crate::model::NO_TEXTURE).and_then(|h| stores.tex(h)) } else { None };
             // the game's stand-in for a surface without a picture of its own: wholly see-through
             let glass = tex.as_ref().is_some_and(|t| t.small(1).px[3] == 0 && t.levels[0].w <= 4);
@@ -298,7 +357,7 @@ pub fn draw(r: &Recipe, ds: &[Drawable], stores: &Stores, raw: &[u8], size: usiz
                     Corner { p: q[k], n: g.normals.get(i).copied().unwrap_or(face), uv: g.uvs.as_ref().map_or([0.0; 2], |u| u[i]), uv2: g.uvs2.as_ref().map(|u| u[i]) }
                 });
                 if q.iter().flatten().all(|v| v.is_finite()) {
-                    tris.push(Tri { c, tex: tex.clone(), glass })
+                    tris.push(Tri { c, tex: tex.clone(), glass, ink: None })
                 }
             }
         }
@@ -384,10 +443,10 @@ pub fn draw(r: &Recipe, ds: &[Drawable], stores: &Stores, raw: &[u8], size: usiz
         if dot(nn, toward) < -0.1 {
             nn = nn.map(|v| -v) // the inside of a sleeve
         }
-        let seen = r.tint.unwrap_or_else(|| if let (true, Some(c)) = (t.glass, r.glass) { c.map(|v| v as f32 / 255.0) } else if prop { {
+        let seen = if let Some(ink) = t.ink { ink.map(linear) } else { r.tint.unwrap_or_else(|| if let (true, Some(c)) = (t.glass, r.glass) { c.map(|v| v as f32 / 255.0) } else if prop { {
             let c = t.tex.as_ref().map_or([0.8; 3], |t| rgb(t.at(uv[0], uv[1], step)));
             r.dye.map_or(c, |d| std::array::from_fn(|k| c[k] * d[k] as f32 / 255.0))
-        } } else { cloth.colour(uv, uv2, step) }.map(linear));
+        } } else { cloth.colour(uv, uv2, step) }.map(linear)) };
         // is something between this point and the main light?
         let q = onto(p, lx, ly, lz, lf);
         let soft = (n / 100) as i32;

@@ -79,10 +79,37 @@ void run(const std::vector<uint32_t>& items) {
     g_run = pi.hProcess;
     util::log("making pictures: %d things looked up", int(items.size()));
 }
+
+// Pictures an older picture maker made that a newer one makes better: they go, and are made again when next seen.
+// 2: watch faces (1.5.0).
+constexpr int kEdition = 2;
+constexpr uint32_t kRedo2[] = {
+    0x06CDA1E6, 0x0F864F0D, 0x147077F4, 0x1CCF08BD, 0x1DBC24AC, 0x1FAA9401, 0x2C012721, 0x2D4CF867, 0x2DABD563,
+    0x3C90732C, 0x3CA00518, 0x3ECF2F6C, 0x4314CA46, 0x484BB7DB, 0x4A5C93B6, 0x4F490BF6, 0x4FE62BA4, 0x55C9D860,
+    0x5BEE36D9, 0x617AEA39, 0x6F88A32D, 0x79EEEBD3, 0x7B0F8C4A, 0x7DF8ABE8, 0x8459F6C8, 0x89072839, 0x9232927D,
+    0x9287928C, 0x96BCBC6A, 0x98D147CD, 0xA01E4C13, 0xA7C2BD02, 0xB0319C82, 0xBD36EECF, 0xC1BEC798, 0xC24FBEB7,
+    0xC4B12183, 0xD05ADC09, 0xD12F9C6C, 0xD683C528, 0xD9BFE381, 0xDDAA75D6, 0xDE00E343, 0xE04D3AA7, 0xE3F8C1FE,
+    0xE7847A6B, 0xFE46AC8E
+};
+void renew() {
+    const fs::path mark = g_home / L"pictures" / L"edition.txt";
+    const int had = atoi(slurp(mark).c_str());
+    if (had >= kEdition) return;
+    std::error_code e;
+    if (!fs::exists(g_home / L"pictures", e)) return;
+    int gone = 0, stuck = 0;
+    if (had < 2) for (const uint32_t i : kRedo2) {
+        fs::remove(path(i), e) ? ++gone : 0;
+        stuck += fs::exists(path(i), e) ? 1 : 0;  // open somewhere: next start
+    }
+    if (!stuck) std::ofstream(mark, std::ios::binary | std::ios::trunc) << kEdition;
+    if (gone || stuck) util::log("%d older pictures will be made again, %d next start", gone, stuck);
+}
 }  // namespace
 
 void start(const std::wstring& modFolder) {
     g_home = fs::path(modFolder) / L"DeepPockets";
+    renew();
     readNone();
 }
 void want(const std::vector<uint32_t>& items) {
