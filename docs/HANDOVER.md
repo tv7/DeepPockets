@@ -1,6 +1,6 @@
 # Deep Pockets: where it stands (2026-12-18)
 
-1.2.0 is released: github.com/tv7/DeepPockets. It takes the place of One Wheel. Everything in the README was tried in the game.
+1.3.0 is released: github.com/tv7/DeepPockets. It takes the place of One Wheel. Everything in the README was tried in the game.
 
 **Build and try:** `sh build.sh`; the picture maker: `cargo build --release` in `pictures`. On the author's PC `lab/dp.sh` builds,
 installs and reloads it in the running game (`lab/` isn't in the repo). The recipes are made with `lab/recipe-src` (see HOW.txt there).
@@ -18,6 +18,12 @@ camera glides on the real clock); dressing Jason beside Lucia (one piece, a Load
 (`_GET_PERSCHAR_PED_INDEX`) has an inventory of its own, so the same dressing works on it; smaller cards leave room on the left.
 The other one is often a companion who follows you: taking that ped away (`_FORCE_DESPAWN_PERSCHAR`) makes the game send a text
 ("Where you at?") and spawn them again. Deep Pockets never spawns or removes them: it only dresses them when they are there.
+1.3.0: the controller is the screen's alone (`padblock.cpp`: larp reads pads through SDL3's `SDL_GetGamepadButton`/`Axis`, which
+start with a jump already, and Xbox pads through its import of `XInputGetState`; calls from ViceHook still see the real pad).
+Tried with a virtual pad: right stick turns the camera with the screen shut, not with it open; the d-pad still walks the cards.
+The clock stops too (`PAUSE_CLOCK`, unless a mission had stopped it). **Never `SET_GAME_PAUSED`:** it stops every plugin's script,
+ours too, so nothing can un-pause it again (the game had to be restarted). Another window over the game: nothing is drawn,
+because ViceHook hides the words then. Jason and Lucia moved to the top right (a frame counter often sits at the top left).
 
 ## Not tried
 - A real arrest: an officer told to arrest Jason (TASK_ARREST_PED) shot at him instead, and Kerosene's Never Wanted is on in the

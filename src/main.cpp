@@ -11,6 +11,7 @@
 #include "main.h"
 #include "mouse.h"
 #include "photos.h"
+#include "padblock.h"
 #include "steady.h"
 #include "ui.h"
 
@@ -91,6 +92,7 @@ void mainScript() {
     photos::start(g_dir);
     if (!hide::arm(&why)) util::log("guns on your back stay visible: %s", why.c_str());
     if (!steady::arm(&why)) util::log("the screen can flicker: %s", why.c_str());
+    if (!padblock::arm(&why)) util::log("the controller also reaches the game while the screen is open: %s", why.c_str());
     if (!hide::armed()) game_::showStowed(game_::me(), true);
     const ui::Host host{&g_store, save, [](std::function<std::string()> job) { g_jobs.push_back(std::move(job)); },
                         [] { return g_working || !g_jobs.empty(); },
@@ -120,6 +122,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID ending) {
         mouse::stop();
         hide::disarm();
         steady::disarm();
+        padblock::disarm();
         scriptUnregister(module);
     }
     return TRUE;

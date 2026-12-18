@@ -19,6 +19,7 @@
 #include "mouse.h"
 #include "natives.h"
 #include "photos.h"
+#include "padblock.h"
 #include "steady.h"
 
 using namespace dp;
@@ -698,15 +699,29 @@ void mainThing() {
     if (c->count) return giveIt(item);
     takeIt(item);
 }
-void secondThing() {
-    if (S.tab == Loadouts) {
-        const int at = S.loAt;
-        if (at >= int(loadouts().size()) || !able()) return;
-        Loadout l = wornNow();
-        l.name = loadouts()[size_t(at)].name;
-        keepStore([&] { loadouts()[size_t(at)] = l; });
-        return say(l.name + " is saved", false, true);
+void changeWhat() {  // every place of the Loadout, to pick the one to change
+    if (S.loAt >= int(loadouts().size())) return;
+    Dialog e;
+    e.title = "Change what?";
+    e.under = "Pick a place";
+    e.columns = 4;
+    const Loadout l = loadouts()[size_t(S.loAt)];
+    for (const LoPlace& p : placesOf()) {
+        const uint32_t i = atPlace(l, p);
+        e.is.push_back({i ? nameOf(i) : p.name, p.icon, [p] { choosePlace(p); }, {}, {}, i});
     }
+    ask(std::move(e));
+}
+void saveOver() {
+    const int at = S.loAt;
+    if (at >= int(loadouts().size()) || !able()) return;
+    Loadout l = wornNow();
+    l.name = loadouts()[size_t(at)].name;
+    keepStore([&] { loadouts()[size_t(at)] = l; });
+    say(l.name + " is saved", false, true);
+}
+void secondThing() {
+    if (S.tab == Loadouts) return changeWhat();
     const Card* c = current();
     if (!c) return;
     if (S.tab == Weapons && c->on) {
@@ -738,17 +753,8 @@ void moreThings() {
         const int at = S.loAt;
         if (at >= int(loadouts().size())) return;
         d.title = loadouts()[size_t(at)].name;
-        d.is.push_back({"Change what is in it", pic::shirt, [] {
-            Dialog e;
-            e.title = "Change what?";
-            e.columns = 4;
-            const Loadout l = loadouts()[size_t(S.loAt)];
-            for (const LoPlace& p : placesOf()) {
-                const uint32_t i = atPlace(l, p);
-                e.is.push_back({i ? nameOf(i) : p.name, p.icon, [p] { choosePlace(p); }, {}, {}, i});
-            }
-            ask(std::move(e));
-        }});
+        d.is.push_back({"Change what's in it", pic::shirt, [] { changeWhat(); }});
+        if (playing()) d.is.push_back({"Save what I have on into it", pic::set, [] { saveOver(); }});
         d.is.push_back({"Rename", pic::book, [] { rename(); }});
         d.is.push_back({"Make a copy", pic::plus, [=] {
             keepStore([&] {

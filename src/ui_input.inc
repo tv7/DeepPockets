@@ -4,7 +4,7 @@ struct Key { unsigned long key; unsigned char scan; };
 std::vector<Key> g_events;  // pressed since the last turn
 bool g_down[256] = {};
 struct Pad { bool there = false; uint32_t down = 0, hit = 0; float rx = 0, ry = 0; } P;
-enum PadBits : uint32_t { kUp = 1, kDownB = 2, kLeftB = 4, kRightB = 8, kLs = 0x40, kRs = 0x80, kLb = 0x100, kRb = 0x200, kA = 0x1000, kB = 0x2000, kX = 0x4000, kY = 0x8000, kLt = 0x10000, kRt = 0x20000 };
+enum PadBits : uint32_t { kUp = 1, kDownB = 2, kLeftB = 4, kRightB = 8, kLs = 0x40, kRs = 0x80, kLb = 0x100, kRb = 0x200, kA = 0x1000, kB = 0x2000, kX = 0x4000, kY = 0x8000, kLt = 0x10000, kRt = 0x20000, kView = 0x20 };
 int g_control = 0;       // 1: the player stands still because of us
 bool g_slow = false;
 uint32_t g_rest = 0;     // what was still down when the screen closed: not for the game
@@ -55,16 +55,28 @@ void control(bool ours) {  // keeps every button of the controller from moving y
     vh::invoke<void>(0xD9EE36D7A7D55161ull, player, ours ? FALSE : TRUE, 0);
     g_control = ours;
 }
-void slow(bool on) {
+constexpr wchar_t kNote[] = L"DEEPPOCKETS_OPEN";
+void slow(bool on) {  // the world and its clock stand still, as in the game's own pause menu
     if (on == g_slow) return;
-    vh::invoke<void>(0xAF7AB7A9697D509Full, on ? 0.0f : 1.0f);  // the world stands still, as in the game's own pause menu
+    vh::invoke<void>(0xAF7AB7A9697D509Full, on ? 0.0f : 1.0f);
+    static bool clockWas = false;  // a mission had stopped the clock already: it stays as the mission wants it
+    if (on) {
+        clockWas = vh::invoke<BOOL>(0xE140157F368C1995ull) != FALSE;
+        if (!clockWas) {
+            vh::invoke<void>(0x6D40C881B2E5A6F3ull, TRUE);
+            SetEnvironmentVariableW(kNote, L"2");
+        }
+    } else if (!clockWas) {
+        vh::invoke<void>(0x6D40C881B2E5A6F3ull, FALSE);
+        SetEnvironmentVariableW(kNote, L"1");
+    }
     g_slow = on;
 }
 // While the mod is unloaded it can't ask the game for anything. So it leaves a note, and the next one tidies up.
-constexpr wchar_t kNote[] = L"DEEPPOCKETS_OPEN";
 void tidy() {
     wchar_t w[4];
     if (!GetEnvironmentVariableW(kNote, w, 4)) return;
+    if (w[0] == L'2') vh::invoke<void>(0x6D40C881B2E5A6F3ull, FALSE);  // it had stopped the clock
     SetEnvironmentVariableW(kNote, nullptr);
     cam::off();
     vh::invoke<void>(0xD9EE36D7A7D55161ull, vh::invoke<int>(0x26A8372BB81C7A4Full), TRUE, 0);
@@ -321,6 +333,7 @@ void usePad() {
     if (P.hit & kRt) return goFilter(0, 1);
     if (P.hit & kLs) return undoLast();
     if (P.hit & kRs) return viewMenu();
+    if (P.hit & kView) return show(other());
     S.turn += P.rx * .05f;
     static uint64_t rolled = 0;
     if (fabsf(P.ry) > .5f && now() - rolled > 90) { rolled = now(); S.detail = std::max(0, S.detail + (P.ry < 0 ? 1 : -1)); }
@@ -375,6 +388,7 @@ void turn() {
     const bool front = [] { DWORD pid = 0; GetWindowThreadProcessId(GetForegroundWindow(), &pid); return pid == GetCurrentProcessId(); }();
     if (!front) memset(g_down, 0, sizeof g_down);
     readPad();
+    padblock::set(S.open || S.quick || g_rest != 0);  // the controller is ours, and the press that closed it too
     const Ped me = game_::me();
     const bool busy = game_::there(me) && game_::busy(me);
     const int who = game_::there(me) && !busy ? game_::who(me) : -1;  // busy: as if you weren't there
@@ -455,6 +469,6 @@ void turn() {
         S.noRoom = false;
         S.turn = 0;
     }
-    drawAll(me);
+    if (!unseen()) drawAll(me);
     art::finish();
 }

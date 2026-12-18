@@ -38,25 +38,29 @@ void bar(float x, float y, float w, float h, float part, uint32_t c) {
     art::box(x, y, w, h, 0x0B0F1AB0);
     art::box(x, y, w * std::clamp(part, 0.0f, 1.0f), h, c);
 }
-void drawTop(const Ped& me) {
-    float x = 24;
+void drawTop(const Ped&) {
+    // Whose things these are: Jason and Lucia at the top right, one press apart. The teal line is the one you play.
+    const std::string cash = money(S.bag.cash);
+    const float wallet = 1212 - art::width(cash, 16) - 26;
+    constexpr float kChip = 84;
+    const char* const key = cap("C", "View");
+    const float keyW = std::max(22.0f, art::width(key, 12) + 12);
+    const float px = wallet - 22 - keyW - 6 - 2 * kChip - 4;
+    if (S.bag.who[0].there && S.bag.who[1].there) drawCap(px, 33, key);
     for (int p = 0; p < 2; ++p) {
         if (!S.bag.who[p].there) continue;
+        const float x = px + keyW + 6 + float(p) * (kChip + 4);
         const bool is = p == S.who;
-        art::box(x, 17, 62, 32, is ? kWhite : over(x, 17, 62, 32) ? 0x2A3145E0 : kPanel);
-        art::text(kPeople[p], x + 31, 33, 15, is ? kInk : kSoft, 1, !is);
-        if (p == S.me) art::box(x, 49, 62, 3, kTeal);
-        hot(x, 17, 62, 32, kWho, p, 0, [p] { show(p); });
-        x += 66;
+        art::box(x, 17, kChip, 32, is ? kWhite : over(x, 17, kChip, 32) ? 0x2A3145E0 : kPanel);
+        art::tinted(pic::me, x + 10, 24, 18, 18, is ? kInk : kWhite);
+        art::text(kPeople[p], x + 34, 33, 15, is ? kInk : kWhite, 0, !is);
+        if (p == S.me) art::box(x, 49, kChip, 3, kTeal);
+        hot(x, 17, kChip, 32, kWho, p, 0, [p] { show(p); });
     }
-    const float health = float(vh::invoke<int>(0x158C3F087DC97878ull, me)), most = float(vh::invoke<int>(0x92E8F3C3EA28A89Full, me, FALSE));
-    const float breath = vh::invoke<float>(0x76C5574A88A5E358ull, me), full = vh::invoke<float>(0x49EC11AA34BD501Dull, me);
-    bar(x + 8, 24, 92, 7, most > 0 ? health / most : 0, kPink);
-    bar(x + 8, 35, 92, 7, full > 0 ? breath / full : 0, kTeal);
 
     float total = 0, w[kTabs];
     for (int t = 0; t < kTabs; ++t) total += w[t] = art::width(kTabIs[t].name, 15) + 48;
-    x = 640 - total / 2;
+    float x = std::min(640 - total / 2, px - 44 - total);
     drawCap(x - 30, 33, cap("Q", "LB"));
     for (int t = 0; t < kTabs; ++t) {
         const bool is = t == S.tab;
@@ -79,9 +83,8 @@ void drawTop(const Ped& me) {
     art::box(1224, 17, 32, 32, over(1224, 17, 32, 32) ? 0x2A3145E0 : kPanel);
     art::icon(pic::gear, 1231, 24, 18, 18);
     hot(1224, 17, 32, 32, kButton, 0, 0, [] { settings(); });
-    const std::string cash = money(S.bag.cash);
     art::text(cash, 1212, 33, 16, kWhite, 2);
-    art::icon(pic::wallet, 1212 - art::width(cash, 16) - 26, 24, 18, 18);
+    art::icon(pic::wallet, wallet, 24, 18, 18);
 }
 
 // ---- Filters, search, sorting ----------------------------------------------------------------------------------------
@@ -363,12 +366,9 @@ std::vector<Action> actions() {
             if (playing()) add("Save what I have on", pic::plus, "Enter", "A", mainThing);
             return v;
         }
-        if (playing()) {
-            add("Put it all on", pic::shirt, "Enter", "A", mainThing);
-            add("Save over it with what I have on", pic::set, "X", "X", secondThing);
-        } else if (S.beside && !loadouts()[size_t(S.loAt)].clothes.empty()) {
-            add(S.who ? "Dress her in it" : "Dress him in it", pic::shirt, "Enter", "A", mainThing);
-        }
+        if (playing()) add("Put it all on", pic::shirt, "Enter", "A", mainThing);
+        else if (S.beside && !loadouts()[size_t(S.loAt)].clothes.empty()) add(S.who ? "Dress her in it" : "Dress him in it", pic::shirt, "Enter", "A", mainThing);
+        add("Change what's in it", pic::set, "X", "X", secondThing);
         add("Rename", pic::book, "R", "Y", rename);
         add("More", pic::more, "M", "hold A", moreThings);
         return v;
@@ -485,6 +485,8 @@ void drawDetails() {
             }
     if (lo && S.loAt < int(loadouts().size())) {
         const Loadout& l = loadouts()[size_t(S.loAt)];
+        art::text("What's in it: pick a place to change it", kIn, y + 9, 13, kSoft);
+        y += 24;
         int i = 0;
         const float w = (kInW - 18) / 4;
         for (const LoPlace& p : placesOf()) {
@@ -548,6 +550,7 @@ void drawFoot() {
     if (!keyboard() && x < 960) hint("RS", "View", true, viewMenu);
     if (x < 1010) hint(cap("Esc", "B"), "Close", true, close);
     if (S.tab != Loadouts) art::text(std::to_string(S.list.size()) + (S.list.size() == 1 ? " thing" : " things"), 1256, 692, 13, kSoft, 2);
+    else art::text(keyboard() ? "Anywhere in the game: hold N to pick one" : "Anywhere in the game: RB and up to pick one", 1256, 692, 13, kSoft, 2);
 }
 struct Rect { float x, y, w, h; };
 Rect toastRect() {
@@ -661,7 +664,13 @@ void drawDialog() {
 }
 
 // ---- The quick row ---------------------------------------------------------------------------------------------------
+bool unseen() {  // another program covers the game: ViceHook can't show the words, so nothing is drawn at all
+    using InView = BOOL (*)();
+    static const auto inView = reinterpret_cast<InView>(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"ViceHook.dll"), "gameInView")));
+    return inView && !inView();
+}
 void drawQuick() {
+    if (unseen()) return;
     const auto& v = store().loadouts[size_t(S.me)];
     const int n = std::min(int(v.size()), 8);
     constexpr float kW = 128, kH = 84;
@@ -672,6 +681,12 @@ void drawQuick() {
         const float a = at + drawCap(at, 548, "A") + 6, b = a + art::width("Put it on", 13) + 16;
         art::text("Put it on", a, 548, 13, kWhite);
         art::text("Close", b + drawCap(b, 548, "B") + 6, 548, 13, kWhite);
+    } else {  // with the keyboard: N is held down
+        float at = 640 - (art::width("Pick", 13) + art::width("Let go of N to put it on", 13) + 22 * 2 + 46) / 2;
+        at += drawCap(at, 548, LEFT) + 4;
+        at += drawCap(at, 548, RIGHT) + 6;
+        art::text("Pick", at, 548, 13, kWhite);
+        art::text("Let go of N to put it on", at + art::width("Pick", 13) + 24, 548, 13, kWhite);
     }
     for (int i = 0; i < n; ++i, x += kW + 6) {
         const Loadout& l = v[size_t(i)];
