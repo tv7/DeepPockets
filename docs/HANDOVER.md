@@ -36,7 +36,7 @@ that glass (`face()` in pictures/src/draw.rs) with two hands at ten past ten (no
 is in tools/watch_faces.py (run it on recipes.json.gz after making the recipes again): found from the blue of each mask, the
 rest from the sister model with the same layout, all 23 checked by eye. Pictures made before are removed at the first start
 (photos.cpp `renew`, pictures/edition.txt = 2) and made again; a picture the game has open can't be removed, so it waits for
-the next start.
+the next start. A first start (no pictures folder) only writes the mark: tried from empty, 136 pictures in 13 s at the first open, watch faces included.
 
 ## Not tried
 - A real arrest: an officer told to arrest Jason (TASK_ARREST_PED) shot at him instead, and Kerosene's Never Wanted is on in the

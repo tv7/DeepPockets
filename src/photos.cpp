@@ -96,7 +96,11 @@ void renew() {
     const int had = atoi(slurp(mark).c_str());
     if (had >= kEdition) return;
     std::error_code e;
-    if (!fs::exists(g_home / L"pictures", e)) return;
+    if (!fs::exists(g_home / L"pictures", e)) {  // a first start: every picture will be made by this picture maker
+        fs::create_directories(g_home / L"pictures", e);
+        std::ofstream(mark, std::ios::binary | std::ios::trunc) << kEdition;
+        return;
+    }
     int gone = 0, stuck = 0;
     if (had < 2) for (const uint32_t i : kRedo2) {
         fs::remove(path(i), e) ? ++gone : 0;
