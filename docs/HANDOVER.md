@@ -54,3 +54,4 @@ the next start. A first start (no pictures folder) only writes the mark: tried f
 ## Logo (2026-12-18)
 - `docs/img/logo.png` (1280 wide, README and wiki), `icon.png` (512 square, DP mark only), `social.png` (1280x640, repo share picture).
 - Made from a ChatGPT drawing; the suitcase handles were removed and the resolution raised with FLUX.2 Klein 4B on the local PC (ComfyUI). The 2560 px master and the scripts are in `lab/art/dp4/` (not in git).
+- 2026-12-18: tested on official ViceHook 0.10.0 (with ViceMenu and Kerosene 0.11.1 beside it): loads, all tabs, Lucia, quick row work. Log in lab/vh010/.

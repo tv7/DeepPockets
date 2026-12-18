@@ -27,7 +27,7 @@ Everything you own in GTA VI, on one screen: weapons, clothes, items, Loadouts a
 |---|---|
 | **GTA VI, Xbox Series version 1.0.2.1** | On any other version the mod switches itself off and says so in the log. |
 | **A PC layer that runs it** | Tested on AMER 5.2.5, a build of [larp](https://github.com/larpcity/larp). |
-| **[ViceHook](https://github.com/0x000NULL/vicehook)** (free) | The loader that starts the mod. Tested with 0.3.4. Already using [Kerosene](https://github.com/ACDevkit/Kerosene)? Then you have it. |
+| **[ViceHook](https://github.com/0x000NULL/vicehook)** (free) | The loader that starts the mod. Tested with 0.10.0 (the newest) and 0.3.4. Already using [Kerosene](https://github.com/ACDevkit/Kerosene)? Then you have it. |
 
 For offline story mode only.
 
