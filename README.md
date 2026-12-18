@@ -1,4 +1,4 @@
-# Deep Pockets
+<h1 align="center"><img src="docs/img/logo.png" alt="Deep Pockets" width="640"></h1>
 
 Everything you own in GTA VI, on one screen: weapons, clothes, items, Loadouts and your collection, for Jason and for Lucia.
 
@@ -85,3 +85,4 @@ How it works: [docs/design.md](docs/design.md) and the **[For developers](https:
 ## Credits and licence
 MIT, see [LICENSE](LICENSE). Built on ViceHook, with parts of Kerosene and a method from VISE: [THIRD_PARTY.md](THIRD_PARTY.md).
 Contains no game files. Not connected to Rockstar Games or Take-Two.
+Logo: [docs/img/logo.png](docs/img/logo.png), with a square [icon](docs/img/icon.png) and a [share picture](docs/img/social.png).
