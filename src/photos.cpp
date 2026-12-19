@@ -1,6 +1,7 @@
 #include "photos.h"
 
 #include <windows.h>
+#include <psapi.h>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -38,6 +39,39 @@ fs::path path(uint32_t item) {
     swprintf_s(name, L"%08X.png", item);
     return g_home / L"pictures" / name;
 }
+bool isGame(const fs::path& dir) {
+    std::error_code e;
+    return !dir.empty() && fs::exists(dir / L"game_scarlett_master.exe", e);
+}
+fs::path loadedFrom() {  // \Device\HarddiskVolume3\... of the game's image, as C:\...
+    wchar_t dev[MAX_PATH * 2] = {};
+    if (!GetMappedFileNameW(GetCurrentProcess(), getGameBase(), dev, MAX_PATH * 2)) return {};
+    const std::wstring d = dev;
+    wchar_t drive[] = L"A:", target[MAX_PATH] = {};
+    for (wchar_t c = L'A'; c <= L'Z'; ++c) {
+        drive[0] = c;
+        if (!QueryDosDeviceW(drive, target, MAX_PATH)) continue;
+        const std::wstring t = std::wstring(target) + L"\\";
+        if (d.starts_with(t)) {
+            const fs::path p = fs::path(std::wstring(drive) + L"\\" + d.substr(t.size())).parent_path();
+            return isGame(p) ? p : fs::path();
+        }
+    }
+    return {};
+}
+fs::path vodkaGameDir() {  // VODKA keeps it in its launcher's settings: "gameDir": "G:\\GTA6..."
+    wchar_t* roaming = nullptr;
+    size_t n = 0;
+    if (_wdupenv_s(&roaming, &n, L"APPDATA") || !roaming) return {};
+    const std::string j = slurp(fs::path(roaming) / L"app.skuza.vodka" / L"launcher-config.json");
+    free(roaming);
+    size_t at = j.find("\"gameDir\"");
+    if (at == std::string::npos || (at = j.find('"', j.find(':', at))) == std::string::npos) return {};
+    std::string s;
+    for (size_t i = at + 1; i < j.size() && j[i] != '"'; ++i) s += j[i] == '\\' && i + 1 < j.size() ? j[++i] : j[i];
+    const fs::path p(std::u8string(s.begin(), s.end()));
+    return isGame(p) ? p : fs::path();
+}
 fs::path gameFolder() {
     for (const fs::path& p : {g_home / L"game-dir.txt", g_home.parent_path().parent_path() / L"game-dir.txt"}) {  // yours, else AMER's
         std::string s = slurp(p);
@@ -45,6 +79,8 @@ fs::path gameFolder() {
         s.erase(std::min(s.find_first_of("\r\n"), s.size()));
         if (!s.empty()) return fs::path(std::u8string(s.begin(), s.end()));
     }
+    if (fs::path p = loadedFrom(); !p.empty()) return p;  // any layer: the file the game's code was read from
+    if (fs::path p = vodkaGameDir(); !p.empty()) return p;
     wchar_t exe[MAX_PATH] = {};
     GetModuleFileNameW(nullptr, exe, MAX_PATH);
     return fs::path(exe).parent_path();

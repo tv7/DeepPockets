@@ -11,8 +11,19 @@
 namespace padblock {
 namespace {
 std::atomic<bool> g_on{false};
-uintptr_t g_hookLo = 0, g_hookHi = 0;  // ViceHook: it reads the real controller through the same calls
-bool fromHook(const void* ret) { return uintptr_t(ret) >= g_hookLo && uintptr_t(ret) < g_hookHi; }
+struct Range { uintptr_t lo = 0, hi = 0; };
+Range g_readers[2];  // ViceHook (or VISE's ViceHook.dll and its core): they read the real controller through the same calls
+bool fromHook(const void* ret) {
+    for (const Range& r : g_readers)
+        if (uintptr_t(ret) >= r.lo && uintptr_t(ret) < r.hi) return true;
+    return false;
+}
+Range rangeOf(const wchar_t* dll) {
+    MODULEINFO mi{};
+    const HMODULE m = GetModuleHandleW(dll);
+    if (!m || !GetModuleInformation(GetCurrentProcess(), m, &mi, sizeof mi)) return {};
+    return {uintptr_t(mi.lpBaseOfDll), uintptr_t(mi.lpBaseOfDll) + mi.SizeOfImage};
+}
 
 using Button = uint8_t (*)(void*, int);  // bool SDL_GetGamepadButton(SDL_Gamepad*, SDL_GamepadButton)
 using Axis = int16_t (*)(void*, int);    // Sint16 SDL_GetGamepadAxis(SDL_Gamepad*, SDL_GamepadAxis)
@@ -30,8 +41,9 @@ DWORD WINAPI myXGet(DWORD i, XINPUT_STATE* s) {
 }
 
 // SDL's two calls already start with a jump (larp's or ViceHook's own): that jump now goes to a stub of ours first,
-// which goes on to where it went before.
-struct Jump { uint8_t* at = nullptr; int32_t was = 0; };
+// which goes on to where it went before. Newer SDL (3.4, VODKA) starts them with jmp [rip+x] through its own table:
+// there the table's pointer is swapped instead.
+struct Jump { uint8_t* at = nullptr; int32_t was = 0; void** slot = nullptr; void* old = nullptr; };
 Jump g_jumps[2];
 uint8_t* stubNear(const uint8_t* to, void* fn) {  // jmp [rip]; dq fn: within reach of a 32-bit jump
     SYSTEM_INFO si;
@@ -59,8 +71,21 @@ bool rel(uint8_t* at, int32_t v) {  // one 4-byte store inside one cache line: t
     FlushInstructionCache(GetCurrentProcess(), at, 5);
     return true;
 }
+bool setSlot(void** slot, void* v);
 bool jumpVia(Jump& j, uint8_t* at, void* fn, void** before) {
-    if (!at || at[0] != 0xE9 || (uintptr_t(at) & 63) > 59) return false;
+    if (!at) return false;
+    const int skip = at[0] == 0x48 && at[1] == 0xFF && at[2] == 0x25 ? 3 : at[0] == 0xFF && at[1] == 0x25 ? 2 : 0;
+    if (skip) {  // jmp [rip+x]
+        int32_t r;
+        memcpy(&r, at + skip, 4);
+        auto** slot = reinterpret_cast<void**>(at + skip + 4 + r);
+        if ((uintptr_t(slot) & 7) || !*slot) return false;
+        *before = *slot;
+        if (!setSlot(slot, fn)) return false;
+        j = {at, 0, slot, *before};
+        return true;
+    }
+    if (at[0] != 0xE9 || (uintptr_t(at) & 63) > 59) return false;
     int32_t r;
     memcpy(&r, at + 1, 4);
     *before = at + 5 + r;
@@ -98,15 +123,18 @@ bool setSlot(void** slot, void* v) {
     VirtualProtect(slot, sizeof(void*), old, &old);
     return true;
 }
+void undo(Jump& j) {
+    if (j.slot) setSlot(j.slot, j.old);
+    else if (j.at) rel(j.at, j.was);
+    j = {};
+}
 }  // namespace
 
 bool arm(std::string* why) {
     if (g_jumps[0].at || g_slot) return true;
-    MODULEINFO mi{};
-    const HMODULE hook = GetModuleHandleW(L"ViceHook.dll");
-    if (!hook || !GetModuleInformation(GetCurrentProcess(), hook, &mi, sizeof mi)) { *why = "ViceHook isn't loaded"; return false; }
-    g_hookLo = uintptr_t(mi.lpBaseOfDll);
-    g_hookHi = g_hookLo + mi.SizeOfImage;
+    g_readers[0] = rangeOf(L"ViceHook.dll");
+    g_readers[1] = rangeOf(L"vise_core.dll");  // under VISE the bridge asks VISE's core for the pad
+    if (!g_readers[0].lo) { *why = "ViceHook isn't loaded"; return false; }
     bool any = false;
     if (const HMODULE sdl = GetModuleHandleW(L"SDL3.dll")) {
         auto* b = reinterpret_cast<uint8_t*>(GetProcAddress(sdl, "SDL_GetGamepadButton"));
@@ -118,8 +146,7 @@ bool arm(std::string* why) {
                 g_axis = reinterpret_cast<Axis>(pa);
                 any = true;
             } else {
-                rel(g_jumps[0].at, g_jumps[0].was);
-                g_jumps[0] = {};
+                undo(g_jumps[0]);
             }
         }
     }
@@ -138,9 +165,7 @@ void disarm() {
     g_on = false;
     if (g_slot) setSlot(g_slot, g_slotWas);
     g_slot = nullptr;
-    for (Jump& j : g_jumps)
-        if (j.at) rel(j.at, j.was);
-    g_jumps[0] = g_jumps[1] = {};
+    for (Jump& j : g_jumps) undo(j);
     Sleep(20);  // a call that is under way finishes before the mod goes
 }
 void set(bool on) { g_on = on; }

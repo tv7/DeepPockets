@@ -26,8 +26,8 @@ Everything you own in GTA VI, on one screen: weapons, clothes, items, Loadouts a
 | | |
 |---|---|
 | **GTA VI, Xbox Series version 1.0.2.1** | On any other version the mod switches itself off and says so in the log. |
-| **A PC layer that runs it** | Tested on AMER 5.2.5, a build of [larp](https://github.com/larpcity/larp). |
-| **[ViceHook](https://github.com/0x000NULL/vicehook)** (free) | The loader that starts the mod. Tested with 0.10.0 (the newest) and 0.3.4. Already using [Kerosene](https://github.com/ACDevkit/Kerosene)? Then you have it. |
+| **A PC layer that runs it** | Tested on AMER 5.2.5, a build of [larp](https://github.com/larpcity/larp), and on [VODKA](https://github.com/skuza-oss/vodka) 0.8.1. |
+| **[ViceHook](https://github.com/0x000NULL/vicehook)** (free) | The loader that starts the mod. Tested with 0.10.0 (the newest) and 0.3.4. Already using [Kerosene](https://github.com/ACDevkit/Kerosene)? Then you have it. On VODKA, [VISE](https://github.com/letilav0/VISE) does this job instead (tested with 0.9.0). |
 
 For offline story mode only.
 
@@ -45,6 +45,9 @@ For offline story mode only.
       └─ DeepPocketsPictures.exe      makes the pictures
    ```
 5. **Start the game**, load your save and tap **N** (controller: **RB + down**).
+
+**On VODKA with VISE:** skip step 2 and copy `DeepPockets.asi` and the `DeepPockets` folder into VISE's `plugins` folder
+(next to `vodka.exe`) instead. VISE starts it, and `vise.log` there shows `[DeepPockets] ready`.
 
 The first time you open it, the pictures of everything you own are made in the background: about 15 seconds.
 

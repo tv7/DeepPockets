@@ -55,3 +55,14 @@ the next start. A first start (no pictures folder) only writes the mark: tried f
 - `docs/img/logo.png` (1280 wide, README and wiki), `icon.png` (512 square, DP mark only), `social.png` (1280x640, repo share picture).
 - Made from a ChatGPT drawing; the suitcase handles were removed and the resolution raised with FLUX.2 Klein 4B on the local PC (ComfyUI). The 2560 px master and the scripts are in `lab/art/dp4/` (not in git).
 - 2026-12-18: tested on official ViceHook 0.10.0 (with ViceMenu and Kerosene 0.11.1 beside it): loads, all tabs, Lucia, quick row work. Log in lab/vh010/.
+
+## VODKA (2026-12-19)
+- Runs on VODKA 0.8.1 through VISE 0.9.0's ViceHook bridge (VISE's `ViceHook.dll`, loads `plugins/DeepPockets.asi`; log in
+  `vise.log` beside `vodka.exe`). Test copy: Downloads/vodka-0.8.1/app, started by its `start-gta6.cmd` (VODKA's AppData saves,
+  `LARP_LAZY_PIPELINES=1`, else 102k shaders first). Backup of VODKA data: G:/GameSaveBackups/VODKA-data-2026-12-19-before-0.8.1-dp-test.
+- Two changes: the picture maker finds the game from the file the game was mapped from (or VODKA's launcher-config.json);
+  SDL 3.4 starts its calls with `jmp [rip+x]` (its own table), so `padblock` swaps that pointer; `vise_core.dll` may read the real pad.
+- Tried there: open, all tabs, 126 pictures in 17 s, wear/take off/undo with the camera, Loadouts, right stick kept from the game
+  while open (0 vs ~55k pixels changed), d-pad still walks the cards.
+- Not yet: the same build on AMER again (the old `E9` path is unchanged), PlayStation pads under VODKA (its own HID reader, not
+  SDL, by default: those aren't kept from the game), Lucia and the quick row there.
