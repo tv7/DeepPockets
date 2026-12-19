@@ -98,8 +98,8 @@ All keys, the settings and the mouse: **[Controls on the wiki](https://github.co
 Every key and button above can be changed, so it doesn't clash with another mod:
 - **In the game:** the cog at the top right → **Keys** or **Controller buttons**. Pick one and press the new key. If another
   action has it, the two swap.
-- **Before starting the game:** add a line to `DeepPockets.ini` next to the mod, for example `key open F7` to open it with F7
-  instead of N, or `pad hold LB` to open it with LB + down. The file lists every one once the mod has saved it.
+- **Before starting the game:** open `DeepPockets.ini` next to the mod. If it has a line `key open N`, change the N, for example
+  to `key open F7`; if not, add that line. `pad hold LB` opens it with LB + down. More on the wiki: **[Your own keys](https://github.com/tv7/DeepPockets/wiki/Controls#your-own-keys)**.
 
 The arrows, Enter, Space, Esc, Backspace and Tab always keep their job, and the d-pad always moves.
 
