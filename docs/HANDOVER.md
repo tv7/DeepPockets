@@ -89,3 +89,11 @@ the next start. A first start (no pictures folder) only writes the mark: tried f
   10 s leaves it. Arrows, Enter, Space, Esc, Backspace, Tab can't be chosen (they always work); the d-pad not on the screen.
 - Tried on AMER and VODKA: ini `key open F7`, swapping in the page, hold LB, reset. Owner tried with the Cyclone 2 on VODKA.
 
+## Next time (open points, 2026-12-19)
+- **aVIary** (mod manager, github.com/CrumbleCode/aVIary-registry, `mods/deep-pockets.json`) lists the mod; its hourly bot
+  adds new GitHub releases for a curator. Its rules install to `{mods}/`, which on VODKA is `vodka.exe`'s own `mods` folder, but
+  VISE loads ViceHook mods from `plugins`: through aVIary it likely doesn't start on VODKA. Not raised with them yet.
+- Player replies: a player used N for Leonida Map; told to use `key open F7` (1.7.0).
+- Test installs: AMER at G:/amer (mods/DeepPockets.ini has the usual keys), VODKA 0.8.1 at Downloads/vodka-0.8.1/app
+  (start with the scratch vstart.ps1 or start-gta6.cmd; plugins/ has DeepPockets 1.7.0).
+
