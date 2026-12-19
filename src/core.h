@@ -8,6 +8,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include "keys.h"
 
 namespace dp {
 
@@ -87,6 +88,7 @@ struct Store {
     std::map<uint32_t, int64_t> since;             // everything seen so far, and when it came; 0: was there at the start
     std::set<uint32_t> fresh;                      // came since, and not looked at yet
     int size = 1, names = 1, hideGuns = 1, buttons = 0;  // cards small/medium/large; buttons 0 by itself, 1 keyboard, 2 pad
+    keys::Binds binds;                             // the player's own keys and buttons
     bool operator==(const Store&) const = default;
 };
 std::string write(const Store& s);

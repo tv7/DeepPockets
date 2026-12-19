@@ -143,10 +143,10 @@ bool read(gistub::State* out) {
     return r == 1;
 }
 
-void keep(Keep what) {
+void keep(Keep what, uint32_t xinput) {
     if (!g_d) return;
     const uint64_t t = GetTickCount64() + 400;
-    g_d->keep = what == Keep::All ? 0u : ~gistub::kGiDpad;
+    g_d->keep = what == Keep::All ? 0u : ~gistub::fromXInput(xinput);
     g_d->zeroUntil = what == Keep::All ? t : 0;
     g_d->until = what == Keep::Nothing ? 0 : t;
 }

@@ -3,17 +3,33 @@
 void hot(float x, float y, float w, float h, Zone z, int n, uint32_t item, Do go) { g_hots.push_back({x, y, w, h, z, n, item, std::move(go)}); }
 bool over(float x, float y, float w, float h) { return !S.pad && !D.on && M.x >= x && M.x < x + w && M.y >= y && M.y < y + h; }
 bool keyboard() { return store().buttons == 1 || (store().buttons == 0 && !S.pad); }
-const char* cap(const char* key, const char* pad) { return keyboard() ? key : pad; }
+// The text of a key or button that is drawn: kept here, so that it lasts while the screen is drawn.
+const char* kept(std::map<std::string, std::string>& m, const char* was, std::string now) {
+    std::string& v = m[was];
+    if (v != now) v = std::move(now);
+    return v.c_str();
+}
+// A key by its usual name ("Q"): the one the player gave that action.
+const char* keyLabel(const char* usual) {
+    static std::map<std::string, std::string> m;
+    for (int i = 0; i < keys::kActs; ++i)
+        if (keys::keyName(keys::kAct[i].def) == usual) return kept(m, usual, keys::keyName(store().binds.key[size_t(i)]));
+    return usual;
+}
+// A button by its usual name ("LB", "hold A"): the one the player gave that action, by its Xbox name.
+const char* btnLabel(const char* usual) {
+    static std::map<std::string, std::string> m;
+    if (!strncmp(usual, "hold ", 5)) return kept(m, usual, std::string("hold ") + btnLabel(usual + 5));
+    for (int i = 0; i < keys::kPadInScreen; ++i)
+        if (padPlain(keys::kPadAct[i].def) == usual) return kept(m, usual, padPlain(store().binds.pad[size_t(i)]));
+    return usual;
+}
+const char* cap(const char* key, const char* pad) { return keyboard() ? keyLabel(key) : btnLabel(pad); }
 // A controller's buttons by the names on it: Xbox's, or a PlayStation pad's when one is there.
 const char* padName(const char* s) {
     if (keyboard()) return s;
-    const gipad::Sony sony = gipad::sony();
-    if (sony == gipad::Sony::None) return s;
-    static const std::pair<const char*, const char*> kPs[] = {{"A", "\u2715"}, {"B", "\u25EF"}, {"X", "\u2610"}, {"Y", "\u25B3"},
-        {"LB", "L1"}, {"RB", "R1"}, {"LT", "L2"}, {"RT", "R2"}, {"LS", "L3"}, {"RS", "R3"}, {"hold A", "hold \u2715"}, {"hold X", "hold \u2610"}};
-    if (!strcmp(s, "View")) return sony == gipad::Sony::DualSense ? "Create" : "Share";
-    for (const auto& [x, p] : kPs) if (!strcmp(s, x)) return p;
-    return s;
+    static std::map<std::string, std::string> m;
+    return kept(m, s, psName(s));
 }
 float drawCap(float x, float cy, const char* s, bool dark = false) {  // a key or a button
     s = padName(s);
@@ -115,13 +131,13 @@ void chip(float& x, const std::string& s, bool is, Zone z, int n, Do go) {
 void drawFilters() {
     if (S.tab == Loadouts) return;
     float x = 24;
-    if (!keyboard()) x += drawCap(x, 74, "LT") + 6;
+    if (!keyboard()) x += drawCap(x, 74, btnLabel("LT")) + 6;
     for (size_t i = 0; i < kFilters[S.tab].size(); ++i) {
         const Filter& f = kFilters[S.tab][i];
         if (i && !anyIn(S.tab, f.bit)) continue;  // nothing of yours in it
         chip(x, f.name, int(i) == S.filter[S.tab], kChip, int(i), [i] { goFilter(int(i)); });
     }
-    if (!keyboard()) drawCap(x + 2, 74, "RT");
+    if (!keyboard()) drawCap(x + 2, 74, btnLabel("RT"));
 
     const std::string by = sortName(sortOf(S.tab));
     const float sw = art::width(by, 13) + 20;
@@ -139,7 +155,7 @@ void drawFilters() {
         art::icon(pic::no, x + 168, 67, 14, 14);
         hot(x + 162, 60, 28, 28, kButton, 0, 0, [] { search(""); S.typing = false; });
     } else if (keyboard() && !S.typing) {
-        drawCap(x + 163, 74, "/");
+        drawCap(x + 163, 74, keyLabel("/"));
     }
     x -= 32;
     art::box(x, 60, 28, 28, S.only ? kGold : over(x, 60, 28, 28) ? 0x2A3145E0 : kPanel);
@@ -559,6 +575,7 @@ bool takes(const Hot& from, const Hot& to) {
 void drawFoot() {
     float x = 24;
     const auto hint = [&](const char* k, const char* t, bool can, Do go) {
+        k = padName(k);
         const float from = x;
         art::text(t, x + drawCap(x, 692, k) + 8, 692, 13, can ? kWhite : 0xC3CBD780);
         x += std::max(22.0f, art::width(k, 12) + 12) + 8 + art::width(t, 13) + 18;
@@ -566,10 +583,12 @@ void drawFoot() {
     };
     for (const Action& a : actions()) if (const char* k = cap(a.key, a.pad); *k && x < 820) hint(k, a.text.c_str(), true, a.go);
     if (x < 900) hint(cap("U", "LS"), "Undo", !S.undo.empty(), undoLast);
-    if (!keyboard() && x < 960) hint("RS", "View", true, viewMenu);
+    if (!keyboard() && x < 960) hint(btnLabel("RS"), "View", true, viewMenu);
     if (x < 1010) hint(cap("Esc", "B"), "Close", true, close);
     if (S.tab != Loadouts) art::text(std::to_string(S.list.size()) + (S.list.size() == 1 ? " thing" : " things"), 1256, 692, 13, kSoft, 2);
-    else art::text(keyboard() ? "Anywhere in the game: hold N to pick one" : (gipad::sony() != gipad::Sony::None ? "Anywhere in the game: R1 and up to pick one" : "Anywhere in the game: RB and up to pick one"), 1256, 692, 13, kSoft, 2);
+    else art::text(keyboard() ? "Anywhere in the game: hold " + keys::keyName(openKey()) + " to pick one"
+                              : "Anywhere in the game: " + padShown(padBind(keys::PHold)) + " and " + lowerDpad(padShown(padBind(keys::PQuick))) + " to pick one",
+                   1256, 692, 13, kSoft, 2);
 }
 struct Rect { float x, y, w, h; };
 Rect toastRect() {
@@ -582,7 +601,7 @@ void drawToast() {
     art::sheet(r.x, r.y, 4, r.h, S.bad ? 0xE0405AFF : 0x14967FFF);
     art::text(S.say, r.x + 22, r.y + 21, 14, kInk, 0, false);
     if (S.canUndo) {
-        const char* key = cap("U", "LS");
+        const char* key = padName(cap("U", "LS"));
         const float k = std::max(22.0f, art::width(key, 12) + 12), x = r.x + r.w - 62 - k;
         art::sheet(x, r.y + 10, k, 22, kInk);
         art::text(key, x + k / 2, r.y + 21, 12, kWhite, 1, false);
@@ -697,15 +716,16 @@ void drawQuick() {
     if (!n) return art::text("No loadouts yet", 640, 610, 15, kWhite, 1);
     if (S.quickPad) {
         const float at = 640 - (art::width("Put it on", 13) + art::width("Close", 13) + 80) / 2;
-        const float a = at + drawCap(at, 548, "A") + 6, b = a + art::width("Put it on", 13) + 16;
+        const float a = at + drawCap(at, 548, btnLabel("A")) + 6, b = a + art::width("Put it on", 13) + 16;
         art::text("Put it on", a, 548, 13, kWhite);
-        art::text("Close", b + drawCap(b, 548, "B") + 6, 548, 13, kWhite);
+        art::text("Close", b + drawCap(b, 548, btnLabel("B")) + 6, 548, 13, kWhite);
     } else {  // with the keyboard: N is held down
-        float at = 640 - (art::width("Pick", 13) + art::width("Let go of N to put it on", 13) + 22 * 2 + 46) / 2;
+        const std::string letGo = "Let go of " + keys::keyName(openKey()) + " to put it on";
+        float at = 640 - (art::width("Pick", 13) + art::width(letGo, 13) + 22 * 2 + 46) / 2;
         at += drawCap(at, 548, LEFT) + 4;
         at += drawCap(at, 548, RIGHT) + 6;
         art::text("Pick", at, 548, 13, kWhite);
-        art::text("Let go of N to put it on", at + art::width("Pick", 13) + 24, 548, 13, kWhite);
+        art::text(letGo, at + art::width("Pick", 13) + 24, 548, 13, kWhite);
     }
     for (int i = 0; i < n; ++i, x += kW + 6) {
         const Loadout& l = v[size_t(i)];

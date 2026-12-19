@@ -8,8 +8,8 @@
 namespace gipad {
 void tick();                     // script thread, every frame: puts the stub in once the layer has a pad reading
 bool read(gistub::State* out);   // the real pad, as the layer hands it to the game; false: none (yet)
-enum class Keep { Nothing, Dpad, All };
-void keep(Keep what);            // every frame: lapses by itself 0.4 s after the last call
+enum class Keep { Nothing, Some, All };
+void keep(Keep what, uint32_t xinput = 0);  // every frame (Some: these XInput buttons); lapses by itself 0.4 s after the last call
 void disarm();                   // gives the game the pad back (the stub stays: the game may still be calling it)
 enum class Sony { None, DualShock4, DualSense };
 Sony sony();                     // a PlayStation pad connected (Windows' list of HID devices, looked at every 3 s)

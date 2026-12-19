@@ -31,5 +31,6 @@ Data* at(void* code);                 // the data of a stub of ours already ther
 
 // GameInput's buttons in XInput's layout (what the rest of Deep Pockets reads).
 uint32_t toXInput(uint32_t gi);
+uint32_t fromXInput(uint32_t x);  // the other way (the triggers have no bit)
 constexpr uint32_t kGiDpad = 0x40 | 0x80 | 0x100 | 0x200;
 }  // namespace gistub

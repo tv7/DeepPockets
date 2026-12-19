@@ -114,6 +114,8 @@ struct State {
     uint32_t sel[kTabs] = {};
     std::string query, colour;
     bool typing = false, only = false;
+    int bindKey = -1, bindPad = -1;       // Settings > Keys: waiting for the key or button for this action
+    uint64_t bindSince = 0;
     bag::Bag bag;
     std::vector<bag::Found> found;
     std::vector<Card> cards[kTabs];
@@ -899,6 +901,58 @@ void chooseColour() {
     for (const std::string& k : have) d.is.push_back({k, 0, [k] { S.colour = k; S.row[Clothes] = 0; relist(); }, {}, {}, 0, S.colour == k});
     ask(std::move(d));
 }
+// A controller's button by its Xbox name ("A", "LB", "View"), and by the name on the controller in hand: a PlayStation
+// pad's when one is there ("hold A" too).
+std::string padPlain(uint32_t bit) {
+    const std::string n = keys::padName(bit);
+    static const std::pair<const char*, const char*> kNice[] = {{"VIEW", "View"}, {"MENU", "Menu"}, {"UP", "Up"}, {"DOWN", "Down"}, {"LEFT", "Left"}, {"RIGHT", "Right"}};
+    for (const auto& [a, b] : kNice) if (n == a) return b;
+    return n;
+}
+std::string psName(const std::string& s) {
+    const gipad::Sony sony = gipad::sony();
+    if (sony == gipad::Sony::None) return s;
+    if (s.starts_with("hold ")) return "hold " + psName(s.substr(5));
+    static const std::pair<const char*, const char*> kPs[] = {{"A", "\u2715"}, {"B", "\u25EF"}, {"X", "\u2610"}, {"Y", "\u25B3"}, {"LB", "L1"}, {"RB", "R1"},
+        {"LT", "L2"}, {"RT", "R2"}, {"LS", "L3"}, {"RS", "R3"}, {"Menu", "Options"}};
+    if (s == "View") return sony == gipad::Sony::DualSense ? "Create" : "Share";
+    for (const auto& [x, p] : kPs) if (s == x) return p;
+    return s;
+}
+const keys::Binds& binds() { return store().binds; }
+uint8_t openKey() { return binds().key[keys::Open]; }
+uint32_t padBind(keys::PadAct a) { return binds().pad[size_t(a)]; }
+std::string padShown(uint32_t bit) { return psName(padPlain(bit)); }
+std::string lowerDpad(std::string s) {  // "Up" in the middle of a sentence
+    if (s == "Up" || s == "Down" || s == "Left" || s == "Right") s[0] = char(s[0] + 32);
+    return s;
+}
+// Settings > Keys and > Controller buttons: pick one, then press the new key or button (turn() takes it).
+void keysPage(bool pad) {
+    Dialog d;
+    d.title = pad ? "Controller buttons" : "Keys";
+    d.under = pad ? "Pick one, then press the new button. Taken? The two swap." : "Pick one, then press the new key. Taken? The two swap.";
+    d.stays = true;
+    const int n = pad ? keys::kPadActs : keys::kActs;
+    for (int i = 0; i < n; ++i) {
+        Option o;
+        o.text = pad ? keys::kPadAct[i].name : keys::kAct[i].name;
+        o.live = [=] {
+            if ((pad ? S.bindPad : S.bindKey) == i) return std::string(pad ? "Press a button" : "Press a key");
+            return pad ? padShown(store().binds.pad[size_t(i)]) : keys::keyName(store().binds.key[size_t(i)]);
+        };
+        o.go = [=] { S.bindKey = pad ? -1 : i; S.bindPad = pad ? i : -1; S.bindSince = now(); };
+        d.is.push_back(std::move(o));
+    }
+    d.is.push_back({"Back to the usual ones", pic::undo, [pad] {
+        const keys::Binds usual;
+        if (pad) store().binds.pad = usual.pad;
+        else store().binds.key = usual.key;
+        H->save();
+    }});
+    d.is.push_back({"Done", pic::check, [] { shut(); }});
+    ask(std::move(d));
+}
 void settings() {
     Dialog d;
     d.title = "Settings";
@@ -915,6 +969,8 @@ void settings() {
     add("Names on the cards", &Store::names, {"Off", "On"});
     add("Keep guns on your back out of sight", &Store::hideGuns, {"Off", "On"});
     add("Button pictures", &Store::buttons, {"Automatic", "Keyboard", "Controller"});
+    d.is.push_back({"Keys", 0, [] { keysPage(false); }});
+    d.is.push_back({"Controller buttons", 0, [] { keysPage(true); }});
     d.is.push_back({"Done", pic::check, [] { shut(); }});
     ask(std::move(d));
 }

@@ -1,9 +1,10 @@
 // Part of ui.cpp: keys, the controller and the mouse, and one whole turn.
 
-struct Key { unsigned long key; unsigned char scan; };
+struct Key { unsigned long key; unsigned char scan; unsigned long is = 0; };  // is: what it means, by the player's keys (keys::meaning)
 std::vector<Key> g_events;  // pressed since the last turn
 bool g_down[256] = {};
-struct Pad { bool there = false; uint32_t down = 0, hit = 0; float rx = 0, ry = 0; } P;
+// down and hit: what the buttons mean on the screen, by the player's buttons; raw and rawHit: the buttons themselves.
+struct Pad { bool there = false; uint32_t down = 0, hit = 0, raw = 0, rawHit = 0; float rx = 0, ry = 0; } P;
 enum PadBits : uint32_t { kUp = 1, kDownB = 2, kLeftB = 4, kRightB = 8, kLs = 0x40, kRs = 0x80, kLb = 0x100, kRb = 0x200, kA = 0x1000, kB = 0x2000, kX = 0x4000, kY = 0x8000, kLt = 0x10000, kRt = 0x20000, kView = 0x20 };
 int g_control = 0;       // 1: the player stands still because of us
 uint32_t g_rest = 0;     // what was still down when the screen closed: not for the game
@@ -30,7 +31,7 @@ void readPad() {
     using Get = BOOL (*)(VhPad*);
     static const auto get = reinterpret_cast<Get>(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"ViceHook.dll"), "getPadState")));
     VhPad p{};
-    const uint32_t was = P.down;
+    const uint32_t was = P.down, wasRaw = P.raw;
     P = {};
     gipad::tick();
     gistub::State g{};  // the pad as the game gets it: also a PlayStation pad the layer reads itself, which ViceHook doesn't see
@@ -48,7 +49,9 @@ void readPad() {
         p.thumbRY = more(p.thumbRY, s16(g.ry));
     }
     P.there = true;
-    P.down = p.buttons | (p.leftTrigger > 100 ? kLt : 0u) | (p.rightTrigger > 100 ? kRt : 0u);
+    P.raw = p.buttons | (p.leftTrigger > 100 ? kLt : 0u) | (p.rightTrigger > 100 ? kRt : 0u);
+    P.rawHit = P.raw & ~wasRaw;
+    P.down = keys::meaningPad(binds(), P.raw);
     if (S.open) {  // the left stick walks too, once you push it all the way
         if (p.thumbLY > 20000) P.down |= kUp;
         if (p.thumbLY < -20000) P.down |= kDownB;
@@ -108,7 +111,7 @@ void close() {
     cam::stop(me);
     control(false);
     SetEnvironmentVariableW(kNote, nullptr);
-    g_rest = P.down;
+    g_rest = P.raw;
 }
 
 // ---- Walking with the arrows or the controller -----------------------------------------------------------------------
@@ -264,7 +267,7 @@ void dialogKey(const Key& k) {
         if (typed(k, s)) { *d.text = s; *d.offer = false; }
         return;
     }
-    switch (k.key) {
+    switch (k.is) {
         case VK_LEFT: case 'A': return stepDialog(-1, 0);
         case VK_RIGHT: case 'D': return stepDialog(1, 0);
         case VK_UP: case 'W': return stepDialog(0, -1);
@@ -282,7 +285,7 @@ void screenKey(const Key& k) {
         if (typed(k, s)) search(s);
         return;
     }
-    switch (k.key) {
+    switch (k.is) {
         case 'N': case VK_ESCAPE: return close();
         case VK_BACK: return close();
         case 'Q': return goTab(S.tab - 1);
@@ -304,13 +307,13 @@ void screenKey(const Key& k) {
         case 'M': return moreThings();
         case 'U': return undoLast();
         case 'C': return show(other());
-        default: if (k.key >= '1' && k.key <= '5') goTab(int(k.key - '1')); return;
+        default: if (k.is >= '1' && k.is <= '5') goTab(int(k.is - '1')); return;
     }
 }
 void usePad() {
     static uint64_t aSince = 0;
     static bool aDone = false;
-    if (P.hit & ~(kRb | kDownB | kUp) || (P.hit && S.pad)) S.pad = true;
+    if (P.rawHit & ~(padBind(keys::PHold) | padBind(keys::POpen) | padBind(keys::PQuick)) || (P.hit && S.pad)) S.pad = true;
     if (fabsf(P.rx) > .3f || fabsf(P.ry) > .3f) S.pad = true;
     if (!S.dialogs.empty()) {
         aSince = 0;
@@ -360,9 +363,9 @@ void quick(const Ped& me, const std::vector<Key>& keys) {
     const int n = std::min(int(store().loadouts[size_t(S.me)].size()), 8);
     int by = 0;
     for (const Key& k : keys) {
-        if (k.key == VK_LEFT || k.key == 'A') --by;
-        if (k.key == VK_RIGHT || k.key == 'D') ++by;
-        if (k.key == VK_ESCAPE) return close();
+        if (k.is == VK_LEFT || k.is == 'A') --by;
+        if (k.is == VK_RIGHT || k.is == 'D') ++by;
+        if (k.is == VK_ESCAPE) return close();
         if (k.key >= '1' && k.key < '1' + unsigned(n)) { S.quickAt = int(k.key - '1'); S.quickMoved = true; }
     }
     by += int((P.hit & kRightB) != 0) - int((P.hit & kLeftB) != 0);
@@ -371,13 +374,37 @@ void quick(const Ped& me, const std::vector<Key>& keys) {
     if (by && n) { S.quickAt = ((S.quickAt + by) % n + n) % n; S.quickMoved = true; }
     // The key is held, and letting go puts it on. With a controller it stays open: RB with left or right is Kerosene's.
     const bool yes = S.quickPad && (P.hit & kA);
-    if (S.quickPad ? !yes : g_down['N']) return drawQuick();
+    if (S.quickPad ? !yes : g_down[openKey()]) return drawQuick();
     const bool go = (S.quickMoved || yes) && S.quickAt < n;
     const Loadout l = go ? store().loadouts[size_t(S.me)][size_t(S.quickAt)] : Loadout{};
     close();
     if (go && game_::fit(me)) putOn(l, true, true);
 }
 
+void takeBinding(const std::vector<Key>& pressed) {
+    const auto done = [] { S.bindKey = S.bindPad = -1; };
+    if (now() - S.bindSince > 10000 || mouse::look().clicks) return done();  // nothing pressed, or a click: as it was
+    for (const Key& k : pressed) {
+        if (k.key == VK_ESCAPE || k.key <= VK_XBUTTON2) return done();
+        if (S.bindKey < 0) continue;
+        if (k.key >= 256 || !keys::canBeKey(uint8_t(k.key))) {
+            say("That key always does its own thing: pick another one", true);
+            return done();
+        }
+        keys::set(store().binds, keys::Act(S.bindKey), uint8_t(k.key));
+        H->save();
+        return done();
+    }
+    if (S.bindPad < 0 || !P.rawHit) return;
+    const uint32_t bit = P.rawHit & (0u - P.rawHit);  // the first one pressed
+    if (!keys::canBePad(keys::PadAct(S.bindPad), bit)) {
+        say("The d-pad moves on the screen: pick another button", true);
+        return done();
+    }
+    keys::setPad(store().binds, keys::PadAct(S.bindPad), bit);
+    H->save();
+    done();
+}
 void turn() {
     std::vector<Key> keys;
     keys.swap(g_events);
@@ -387,6 +414,7 @@ void turn() {
         g_down[next.key] = !up;
     }
     if (steady::resumed()) { keys.clear(); memset(g_down, 0, sizeof g_down); }  // pressed in the pause menu
+    for (Key& k : keys) k.is = k.key < 256 ? keys::meaning(binds(), uint8_t(k.key)) : k.key;
     const bool front = [] { DWORD pid = 0; GetWindowThreadProcessId(GetForegroundWindow(), &pid); return pid == GetCurrentProcessId(); }();
     if (!front) memset(g_down, 0, sizeof g_down);
     readPad();
@@ -400,22 +428,24 @@ void turn() {
     static uint64_t nSince = 0;
     if (!S.open && !S.quick) {
         bool esc = false;
-        for (const bool d : {g_down['N'], g_down[VK_ESCAPE], g_down[VK_RETURN], g_down[VK_SPACE]}) esc |= d;
+        for (const bool d : {g_down[openKey()], g_down[VK_ESCAPE], g_down[VK_RETURN], g_down[VK_SPACE]}) esc |= d;
         if (g_rest || S.restKeys) {  // the press that closed it isn't the game's
-            g_rest &= P.down;
+            g_rest &= P.raw;
             S.restKeys = S.restKeys && esc;
         }
-        // RB and up must not take out your phone too: no d-pad for the game while RB is down. A and B go through.
-        const bool ours = who >= 0 && (P.down & kRb) && !(P.down & (kA | kB));
-        if (g_rest || S.restKeys || ours) blockGameInput((g_rest || ours ? VH_BLOCK_PAD_NAV : 0) | (S.restKeys ? VH_BLOCK_KEYBOARD : 0));
-        if (ours && !g_rest) gipad::keep(gipad::Keep::Dpad);
+        // RB and up must not take out your phone too: while the hold button is down, the open and quick buttons aren't
+        // the game's. A and B go through.
+        const uint32_t hold = padBind(keys::PHold), combo = padBind(keys::POpen) | padBind(keys::PQuick);
+        const bool ours = who >= 0 && (P.raw & hold) && !(P.raw & (kA | kB) & ~combo);
+        if (g_rest || S.restKeys || ours) blockGameInput((g_rest || (ours && (combo & keys::kDpad)) ? VH_BLOCK_PAD_NAV : 0) | (S.restKeys ? VH_BLOCK_KEYBOARD : 0));
+        if (ours && !g_rest) gipad::keep(gipad::Keep::Some, combo);
         if (const std::string s = H->said(); !s.empty()) { S.say = s; S.sayUntil = now() + 3000; S.bad = true; S.canUndo = false; }
         if (now() < S.sayUntil && S.bad) drawToast();
         if (who < 0) { nSince = 0; return art::finish(); }
-        for (const Key& k : keys) if (k.key == 'N') nSince = now();
-        const bool padOpen = (P.down & kRb) && (P.hit & kDownB), padQuick = (P.down & kRb) && (P.hit & kUp);
-        const bool wants = padOpen || padQuick || (nSince && (!g_down['N'] || now() - nSince > 300));
-        if (const char* d = wants ? game_::danger(me, padQuick || (nSince && g_down['N'])) : nullptr) {  // it would hold your controller where that is dangerous
+        for (const Key& k : keys) if (k.is == 'N') nSince = now();
+        const bool padOpen = (P.raw & hold) && (P.rawHit & padBind(keys::POpen)), padQuick = (P.raw & hold) && (P.rawHit & padBind(keys::PQuick));
+        const bool wants = padOpen || padQuick || (nSince && (!g_down[openKey()] || now() - nSince > 300));
+        if (const char* d = wants ? game_::danger(me, padQuick || (nSince && g_down[openKey()])) : nullptr) {  // it would hold your controller where that is dangerous
             nSince = 0;
             S.say = d;
             S.sayUntil = now() + 2500;
@@ -423,7 +453,7 @@ void turn() {
             S.canUndo = false;
             return art::finish();
         }
-        if (padOpen || (nSince && !g_down['N'])) {
+        if (padOpen || (nSince && !g_down[openKey()])) {
             nSince = 0;
             S.pad = padOpen;
             open(me, who);
@@ -470,6 +500,11 @@ void turn() {
         S.readAt = 0;
     }
 
+    if (S.bindKey >= 0 || S.bindPad >= 0) {  // Settings > Keys: the next key or button is the new one
+        takeBinding(keys);
+        if (!unseen()) drawAll(me);
+        return art::finish();
+    }
     for (const Key& k : keys) {
         if (!S.open) return;
         if (k.key > VK_XBUTTON2) S.pad = false;

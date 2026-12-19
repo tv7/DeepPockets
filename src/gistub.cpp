@@ -81,14 +81,22 @@ Data* at(void* code) {
     return readable(d, sizeof(Data)) && d->magic == kMagic ? d : nullptr;
 }
 
+namespace {
+struct Pair { uint32_t gi, x; };
+constexpr Pair kMap[] = {{0x1, 0x10}, {0x2, 0x20}, {0x4, 0x1000}, {0x8, 0x2000}, {0x10, 0x4000}, {0x20, 0x8000},
+                         {0x40, 0x1}, {0x80, 0x2}, {0x100, 0x4}, {0x200, 0x8}, {0x400, 0x100}, {0x800, 0x200},
+                         {0x1000, 0x40}, {0x2000, 0x80}};  // menu view A B X Y, d-pad, LB RB, LS RS
+}  // namespace
 uint32_t toXInput(uint32_t gi) {
-    struct Pair { uint32_t from, to; };
-    static constexpr Pair kMap[] = {{0x1, 0x10}, {0x2, 0x20}, {0x4, 0x1000}, {0x8, 0x2000}, {0x10, 0x4000}, {0x20, 0x8000},
-                                    {0x40, 0x1}, {0x80, 0x2}, {0x100, 0x4}, {0x200, 0x8}, {0x400, 0x100}, {0x800, 0x200},
-                                    {0x1000, 0x40}, {0x2000, 0x80}};  // menu view A B X Y, d-pad, LB RB, LS RS
     uint32_t x = 0;
     for (const Pair& p : kMap)
-        if (gi & p.from) x |= p.to;
+        if (gi & p.gi) x |= p.x;
     return x;
+}
+uint32_t fromXInput(uint32_t x) {
+    uint32_t gi = 0;
+    for (const Pair& p : kMap)
+        if (x & p.x) gi |= p.gi;
+    return gi;
 }
 }  // namespace gistub

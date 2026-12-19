@@ -8,7 +8,7 @@ add_compile_definitions(WIN32_LEAN_AND_MEAN NOMINMAX)
 set(VH ${CMAKE_CURRENT_SOURCE_DIR}/third_party/vicehook)
 set(KEROSENE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/kerosene)
 
-add_library(deeppockets_core STATIC src/core.cpp src/refill.cpp src/gistub.cpp)  # everything that can be tested without the game
+add_library(deeppockets_core STATIC src/core.cpp src/refill.cpp src/gistub.cpp src/keys.cpp)  # everything that can be tested without the game
 target_compile_options(deeppockets_core PRIVATE /W4)
 target_include_directories(deeppockets_core PUBLIC src)
 

@@ -192,6 +192,38 @@ int main() {
         CHECK((w.take(20000, false) == std::vector<uint32_t>{4}));
         CHECK(wantList({0x4ACC38EEu, 7}) == "4ACC38EE\n00000007\n");
     }
+    {  // keys: names, swaps, what a key means, the ini
+        using namespace keys;
+        Binds b;
+        CHECK(b.key[Open] == 'N' && b.pad[PHold] == kRb && b.pad[POpen] == kDown);
+        CHECK(keyName('N') == "N" && keyName(0x76) == "F7" && keyName(0x61) == "NUM1" && keyName(0xDB) == "[" && keyName(0x0D).empty());
+        CHECK(keyOf("f7") == 0x76 && keyOf(" n ") == 'N' && keyOf("enter") == 0 && keyOf("") == 0 && keyOf("\\") == 0xDC);
+        CHECK(!canBeKey(0x1B) && !canBeKey(0x25) && !canBeKey(0x20) && !canBeKey(0x10) && canBeKey('K'));
+        CHECK(meaning(b, 'N') == 'N' && meaning(b, 0x25) == 0x25 && meaning(b, 'K') == 'K');
+        set(b, Open, 0x76);  // F7: free
+        CHECK(b.key[Open] == 0x76 && meaning(b, 0x76) == 'N' && meaning(b, 'N') == 0);  // N does nothing now
+        set(b, Second, 'F');  // F was Favourite's: they swap
+        CHECK(b.key[Second] == 'F' && b.key[Favourite] == 'X' && meaning(b, 'F') == 'X' && meaning(b, 'X') == 'F');
+        set(b, Undo, 0x0D);  // Enter always works: refused
+        CHECK(b.key[Undo] == 'U');
+        CHECK(meaningPad(b, kA | kUp) == (kA | kUp));
+        setPad(b, PDo, kY);  // swaps with Favourite
+        CHECK(b.pad[PDo] == kY && b.pad[PFavourite] == kA && meaningPad(b, kY) == kA && meaningPad(b, kA) == kY);
+        setPad(b, PUndo, kDown);  // the d-pad moves on the screen: refused
+        CHECK(b.pad[PUndo] == kLs);
+        setPad(b, PHold, kLb);  // the combo is its own group: LB stays Tab to the left too
+        CHECK(b.pad[PHold] == kLb && b.pad[PTabPrev] == kLb && b.pad[PTabNext] == kRb);
+        setPad(b, POpen, kUp);  // swaps with Quick
+        CHECK(b.pad[POpen] == kUp && b.pad[PQuick] == kDown);
+        Store st;
+        st.binds = b;
+        const Store back = read(write(st));
+        CHECK(back.binds == b);
+        Store hand = read("key open F8\nkey second q\npad hold LB\nkey undo nonsense\npad do\n");
+        CHECK(hand.binds.key[Open] == 0x77 && hand.binds.key[Second] == 'Q' && hand.binds.key[TabPrev] == 'X' && hand.binds.key[Undo] == 'U');
+        CHECK(hand.binds.pad[PHold] == kLb && hand.binds.pad[PDo] == kA);
+        CHECK(read("size 2\n").binds == Binds{});
+    }
     printf("%d checks, %d failed\n", g_all, g_bad);
     return g_bad != 0;
 }

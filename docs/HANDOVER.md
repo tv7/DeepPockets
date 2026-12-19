@@ -1,6 +1,6 @@
 # Deep Pockets: where it stands (2026-12-19)
 
-1.6.0 is released (VODKA, PlayStation controllers): github.com/tv7/DeepPockets. It takes the place of One Wheel. Everything in the README was tried in the game.
+1.7.0 is released (own keys; 1.6.0: VODKA, PlayStation controllers): github.com/tv7/DeepPockets. It takes the place of One Wheel. Everything in the README was tried in the game.
 
 **Build and try:** `sh build.sh`; the picture maker: `cargo build --release` in `pictures`. On the author's PC `lab/dp.sh` builds,
 installs and reloads it in the running game (`lab/` isn't in the repo). The recipes are made with `lab/recipe-src` (see HOW.txt there).
@@ -79,4 +79,13 @@ the next start. A first start (no pictures folder) only writes the mark: tried f
 - **Known, left as is (owner's choice):** on AMER, if the game got the focus back without a click (Alt+Tab), Windows' pointer
   shows next to ours while the screen is open: AMER hides it only once a click captures the mouse, and the screen eats clicks.
 - **Items:** an item's actions get their keys by their order: Enter/A, X/X, T/hold X (Take from Lucia had none).
+
+## Own keys (1.7.0, 2026-12-19)
+- `src/keys.cpp` (tested): every action's key and button, ini lines `key <id> <name>` / `pad <id> <name>`, swaps so two never
+  share one. Inside the mod a key is read by what it means (`keys::meaning`: the action's usual key as its code), so the
+  menu's switch statements are unchanged; a key whose action moved elsewhere does nothing. Buttons the same (`meaningPad`);
+  the open combo (`hold`, `open`, `quick`) is read from the raw buttons.
+- Settings > Keys / Controller buttons (`keysPage`, `takeBinding`): pick, then the next key or button; Esc, a click or
+  10 s leaves it. Arrows, Enter, Space, Esc, Backspace, Tab can't be chosen (they always work); the d-pad not on the screen.
+- Tried on AMER and VODKA: ini `key open F7`, swapping in the page, hold LB, reset. Owner tried with the Cyclone 2 on VODKA.
 

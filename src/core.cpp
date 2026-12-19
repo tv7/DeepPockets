@@ -314,6 +314,10 @@ std::string write(const Store& v) {
     std::string s = "# Deep Pockets. One thing a line; a line that makes no sense is skipped.\n";
     char b[64];
     for (const Setting& k : kSettings) s += std::string(k.name) + ' ' + std::to_string(v.*k.at) + '\n';
+    s += "# Keys and controller buttons: change them here before the game starts, or in Settings > Keys. Key names: A to Z,\n"
+         "# 0 to 9, F1 to F24, NUM0 to NUM9, [ ] / ; = , - . ` \\ ', INSERT, DELETE, HOME, END. Buttons: A B X Y LB RB LT RT LS RS\n"
+         "# VIEW MENU UP DOWN LEFT RIGHT. A key another action has: the two swap.\n";
+    s += keys::write(v.binds);
     for (size_t w = 0; w < 2; ++w)
         for (const Loadout& l : v.loadouts[w]) {  // loadout who hand guns clothes name
             snprintf(b, sizeof b, "loadout %s %08X ", w ? "lucia" : "jason", l.gun);
@@ -332,6 +336,7 @@ Store read(std::string_view text) {
         int64_t n = 0;
         for (const Setting& k : kSettings)
             if (what == k.name && number(l, &n) && n >= 0 && n <= k.most) v.*k.at = int(n);
+        if (keys::readLine(v.binds, what, l)) continue;
         if (what == "favourite" && hex(l, &h)) v.favourites.insert(h);
         if (what == "had" && hex(word(l), &h) && number(word(l), &n)) {
             v.since[h] = n;

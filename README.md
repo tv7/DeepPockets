@@ -94,6 +94,15 @@ the camera and your character stay still. With a PlayStation controller the hint
 On a PlayStation controller: R1 for RB, ○ for B, ✕ for A, □ for X, △ for Y, Share for View.
 All keys, the settings and the mouse: **[Controls on the wiki](https://github.com/tv7/DeepPockets/wiki/Controls)**.
 
+### Your own keys
+Every key and button above can be changed, so it doesn't clash with another mod:
+- **In the game:** the cog at the top right → **Keys** or **Controller buttons**. Pick one and press the new key. If another
+  action has it, the two swap.
+- **Before starting the game:** add a line to `DeepPockets.ini` next to the mod, for example `key open F7` to open it with F7
+  instead of N, or `pad hold LB` to open it with LB + down. The file lists every one once the mod has saved it.
+
+The arrows, Enter, Space, Esc, Backspace and Tab always keep their job, and the d-pad always moves.
+
 ## It doesn't work?
 Open the log and look for `DeepPockets`: `ViceHook.log` in the `mods` folder, or on VODKA `vise.log` next to `vodka.exe`.
 
