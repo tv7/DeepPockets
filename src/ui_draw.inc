@@ -4,7 +4,19 @@ void hot(float x, float y, float w, float h, Zone z, int n, uint32_t item, Do go
 bool over(float x, float y, float w, float h) { return !S.pad && !D.on && M.x >= x && M.x < x + w && M.y >= y && M.y < y + h; }
 bool keyboard() { return store().buttons == 1 || (store().buttons == 0 && !S.pad); }
 const char* cap(const char* key, const char* pad) { return keyboard() ? key : pad; }
+// A controller's buttons by the names on it: Xbox's, or a PlayStation pad's when one is there.
+const char* padName(const char* s) {
+    if (keyboard()) return s;
+    const gipad::Sony sony = gipad::sony();
+    if (sony == gipad::Sony::None) return s;
+    static const std::pair<const char*, const char*> kPs[] = {{"A", "\u2715"}, {"B", "\u25EF"}, {"X", "\u2610"}, {"Y", "\u25B3"},
+        {"LB", "L1"}, {"RB", "R1"}, {"LT", "L2"}, {"RT", "R2"}, {"LS", "L3"}, {"RS", "R3"}, {"hold A", "hold \u2715"}, {"hold X", "hold \u2610"}};
+    if (!strcmp(s, "View")) return sony == gipad::Sony::DualSense ? "Create" : "Share";
+    for (const auto& [x, p] : kPs) if (!strcmp(s, x)) return p;
+    return s;
+}
 float drawCap(float x, float cy, const char* s, bool dark = false) {  // a key or a button
+    s = padName(s);
     const float w = std::max(22.0f, art::width(s, 12) + 12);
     art::box(x, cy - 11, w, 22, dark ? kInk : kWhite);
     art::text(s, x + w / 2, cy, 12, dark ? kWhite : kInk, 1, false);
@@ -390,12 +402,14 @@ std::vector<Action> actions() {
     } else if (S.tab == Clothes && (playing() || S.beside)) {
         add(c->on ? "Take it off" : "Wear it", pic::shirt, "Enter", "A", mainThing);
     } else if (S.tab == Items) {
-        const bag::Thing* t = thing(S.who, item);
-        const bool use = t && playing() && db::use(item).action, gives = t && t->pocket;
-        if (use) add("Use it", pic::heart, "Enter", "A", mainThing);
-        const char *k = use ? "X" : "Enter", *p = use ? "X" : "A";
-        if (gives) add(std::string("Give to ") + kPeople[other()], pic::two, k, p, [item] { giveIt(item); });
-        if (c->theirs) add(std::string("Take from ") + kPeople[other()], pic::me, t ? "" : "Enter", t ? "" : "A", [item] { takeIt(item); });
+        static constexpr const char* kKey[] = {"Enter", "X", "T"};
+        static constexpr const char* kPad[] = {"A", "X", "hold X"};
+        size_t n = 0;  // the same order as itemActions: the keys go with it
+        for (const auto f : itemActions(*c)) {
+            const std::string name = f == useIt ? "Use it" : std::string(f == giveIt ? "Give to " : "Take from ") + kPeople[other()];
+            add(name, f == useIt ? pic::heart : f == giveIt ? pic::two : pic::me, kKey[n], kPad[n], [f, item] { f(item); });
+            ++n;
+        }
     } else if (S.tab == Collection) {
         add("Look closer", pic::eye, "Enter", "A", mainThing);
     }
@@ -555,7 +569,7 @@ void drawFoot() {
     if (!keyboard() && x < 960) hint("RS", "View", true, viewMenu);
     if (x < 1010) hint(cap("Esc", "B"), "Close", true, close);
     if (S.tab != Loadouts) art::text(std::to_string(S.list.size()) + (S.list.size() == 1 ? " thing" : " things"), 1256, 692, 13, kSoft, 2);
-    else art::text(keyboard() ? "Anywhere in the game: hold N to pick one" : "Anywhere in the game: RB and up to pick one", 1256, 692, 13, kSoft, 2);
+    else art::text(keyboard() ? "Anywhere in the game: hold N to pick one" : (gipad::sony() != gipad::Sony::None ? "Anywhere in the game: R1 and up to pick one" : "Anywhere in the game: RB and up to pick one"), 1256, 692, 13, kSoft, 2);
 }
 struct Rect { float x, y, w, h; };
 Rect toastRect() {

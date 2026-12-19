@@ -1,6 +1,7 @@
 #include "core.h"
 
 #include "refill.h"
+#include "gistub.h"
 
 #include <windows.h>
 #include <cstdio>
@@ -13,7 +14,34 @@ static int g_bad = 0, g_all = 0;
 using V = std::vector<uint32_t>;
 constexpr uint32_t HAT = 0xA037E99F, PANTS = 0x7B3AF719, HAIR = 0x68146FBF, SHIRT = 0xF3C4B861;
 
+static bool g_ok = true;
+static bool fakePad(void*, gistub::State* s) {  // the layer's GetGamepadState: the d-pad up, A, sticks and triggers pushed
+    if (!g_ok) return false;
+    if (s) *s = {0x40 | 0x4, .5f, 1.f, -1.f, .25f, .75f, -.5f};
+    return true;
+}
+
 int main() {
+    {   // the GameInput stub, run for real
+        gistub::Data* d = nullptr;
+        void* code = gistub::make(reinterpret_cast<void*>(&fakePad), &d);
+        CHECK(code && d && gistub::at(code) == d);
+        CHECK(!gistub::at(reinterpret_cast<void*>(&fakePad)));
+        auto pad = reinterpret_cast<gistub::PadFn>(code);
+        gistub::State s{};
+        CHECK(pad(nullptr, &s) && s.buttons == 0x44 && s.lt == .5f && s.rx == .75f && s.ry == -.5f);   // nothing kept yet
+        d->keep = ~gistub::kGiDpad; d->until = ~0ull;
+        CHECK(pad(nullptr, &s) && s.buttons == 0x4 && s.lx == -1.f);                                  // the d-pad only
+        d->keep = 0; d->zeroUntil = ~0ull;
+        CHECK(pad(nullptr, &s) && s.buttons == 0 && s.lt == 0 && s.rt == 0 && s.lx == 0 && s.ly == 0 && s.rx == 0 && s.ry == 0);
+        d->until = d->zeroUntil = 1;                                                                    // lapsed: the real pad
+        CHECK(pad(nullptr, &s) && s.buttons == 0x44 && s.rt == 1.f);
+        CHECK(pad(nullptr, nullptr));                                                                   // no state asked for
+        g_ok = false; s = {7, 1, 1, 1, 1, 1, 1}; d->until = d->zeroUntil = ~0ull; d->keep = 0;
+        CHECK(!pad(nullptr, &s) && s.buttons == 7 && s.rx == 1);                                        // the layer said no: untouched
+        g_ok = true;
+        CHECK(gistub::toXInput(0x4 | 0x40 | 0x2 | 0x800 | 0x2000) == (0x1000 | 0x1 | 0x20 | 0x200 | 0x80));
+    }
     {   // clothes
         const std::vector<Piece> own{{1, HAT, true}, {2, HAT, false}, {3, PANTS, true}, {4, PANTS, false}, {5, HAIR, true}, {6, SHIRT, false}, {7, 0x2D09B655, false}};
         Change c = toggle(own, 1); CHECK(c.off == V{1} && c.on.empty());

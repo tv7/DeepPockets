@@ -5,6 +5,9 @@
   a picture (`src/art.cpp`) follow its way.
 - **VISE** (MIT, `third_party/vise/LICENSE`): the way a word's text is swapped behind its code, and how the game
   names its pictures. No VISE file is included.
+- **Kerosene** also showed how to keep the controller from the game for every pad and every way the layer reads it: a stub in
+  the game's own pad input (GameInput) and finding its import when larp has moved the import table (`src/gistub.cpp`,
+  `src/gipad.cpp` follow its `pads.cpp`).
 - **Kerosene** also documents the save's item tree and the gun shop's numbers; the tables in `src/data` were made from its data
   (`tools/make_tables.py`).
 - **ViceHook** (`third_party/vicehook/LICENSE`, `NOTICE.md`): the plugin kit, and the loader this mod runs in.

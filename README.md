@@ -26,12 +26,12 @@ Everything you own in GTA VI, on one screen: weapons, clothes, items, Loadouts a
 | | |
 |---|---|
 | **GTA VI, Xbox Series version 1.0.2.1** | On any other version the mod switches itself off and says so in the log. |
-| **A PC layer that runs it** | Tested on AMER 5.2.5, a build of [larp](https://github.com/larpcity/larp), and on [VODKA](https://github.com/skuza-oss/vodka) 0.8.1. |
-| **[ViceHook](https://github.com/0x000NULL/vicehook)** (free) | The loader that starts the mod. Tested with 0.10.0 (the newest) and 0.3.4. Already using [Kerosene](https://github.com/ACDevkit/Kerosene)? Then you have it. On VODKA, [VISE](https://github.com/letilav0/VISE) does this job instead (tested with 0.9.0). |
+| **A PC layer that runs it** | Tested on AMER 5.2.5 (a build of [larp](https://github.com/larpcity/larp)) and [VODKA](https://github.com/skuza-oss/vodka) 0.8.1. |
+| **A loader** (free) | On AMER and larp: [ViceHook](https://github.com/0x000NULL/vicehook), tested with 0.10.0 and 0.3.4. Already using [Kerosene](https://github.com/ACDevkit/Kerosene)? Then you have it. On VODKA: [VISE](https://github.com/letilav0/VISE), tested with 0.9.0. |
 
 For offline story mode only.
 
-## Install
+## Install on AMER or larp
 1. **Close the game.**
 2. **Look for `ViceHook.dll`** in your layer's `mods` folder. Not there? **[Download ViceHook](https://github.com/0x000NULL/vicehook/releases/latest)**
    (`ViceHook-...-windows-x64.zip`), unzip it and run `install.bat`.
@@ -46,13 +46,38 @@ For offline story mode only.
    ```
 5. **Start the game**, load your save and tap **N** (controller: **RB + down**).
 
-**On VODKA with VISE:** skip step 2 and copy `DeepPockets.asi` and the `DeepPockets` folder into VISE's `plugins` folder
-(next to `vodka.exe`) instead. VISE starts it, and `vise.log` there shows `[DeepPockets] ready`.
+## Install on VODKA
+1. **Close the game.**
+2. **Get VISE.** In the VODKA launcher, open **Mods → VISE** and install it there. Or [download VISE](https://github.com/letilav0/VISE/releases/latest)
+   (`VISE-Runner-Bundle-...-windows-x64.zip`), unzip it and run `Install-VISE.cmd`.
+3. **[Download Deep Pockets](https://github.com/tv7/DeepPockets/releases/latest)** and unzip it.
+4. **Copy what's in the zip's `mods` folder** (`DeepPockets.asi` and the `DeepPockets` folder) into VISE's **`plugins`** folder, next to `vodka.exe`.
+   Not into VODKA's own `mods` folder:
+   ```
+   your VODKA folder
+   ├─ vodka.exe
+   ├─ ViceHook.dll                    VISE's bridge for ViceHook mods
+   ├─ vise_core.dll                   VISE
+   └─ plugins
+      ├─ DeepPockets.asi              this mod
+      └─ DeepPockets
+         └─ DeepPocketsPictures.exe   makes the pictures
+   ```
+5. **Start the game** with **Play**, load your save and tap **N** (controller: **RB + down**).
 
 The first time you open it, the pictures of everything you own are made in the background: about 15 seconds.
 
 **Update:** close the game and copy the new files over the old ones. Your Loadouts, favourites and pictures stay.
 **Remove:** delete `DeepPockets.asi`, `DeepPockets.ini` and the `DeepPockets` folder.
+
+## Controllers
+Xbox and PlayStation controllers (DualShock 4, DualSense) both work. While the screen is open it has the controller to itself:
+the camera and your character stay still. With a PlayStation controller the hints show its buttons (✕ ○ □ △, L1, R1).
+
+- **AMER:** turn on PlayStation controller support in the AMER launcher (`dualsense = 1` in `launcher-config.ini`). With it off,
+  the game doesn't see a PlayStation controller at all.
+- **VODKA:** nothing to set.
+- Connect the controller, in the mode you want to use, before you start the game.
 
 ## Keys
 | | Keyboard and mouse | Controller |
@@ -63,23 +88,25 @@ The first time you open it, the pictures of everything you own are made in the b
 | Jason or Lucia | **C**, or click them | **View** |
 | Do it: carry, wear, use | **Enter** or double click | **A** |
 | Second action, more actions | **X**, **M** or right click | **X**, hold **A** |
+| Third action (take it from Lucia) | **T** | Hold **X** |
 | Favourite, Undo, Search | **F**, **U**, **/** | **Y**, left stick, right stick |
 
+On a PlayStation controller: R1 for RB, ○ for B, ✕ for A, □ for X, △ for Y, Share for View.
 All keys, the settings and the mouse: **[Controls on the wiki](https://github.com/tv7/DeepPockets/wiki/Controls)**.
 
 ## It doesn't work?
-Open `ViceHook.log` in the `mods` folder and look for `DeepPockets`:
+Open the log and look for `DeepPockets`: `ViceHook.log` in the `mods` folder, or on VODKA `vise.log` next to `vodka.exe`.
 
 | What you see | What to do |
 |---|---|
-| There is no `ViceHook.log` | ViceHook isn't running. Repeat step 2. |
-| The log doesn't mention DeepPockets | `DeepPockets.asi` is in another folder than `ViceHook.dll`. |
+| There is no `ViceHook.log` (or `vise.log`) | The loader isn't running. Repeat step 2. |
+| The log doesn't mention DeepPockets | `DeepPockets.asi` is in the wrong folder: next to `ViceHook.dll`, or on VODKA in `plugins`. |
 | `[DeepPockets] off: ...` | Your game isn't version 1.0.2.1. |
 | `[DeepPockets] ready`, but N does nothing | Click once in the game window. It also waits during cutscenes, arrests and loading screens. |
 | Plain icons instead of pictures | Look for `no new pictures:` in the log: it says what's missing. |
 
 More on the **[Troubleshooting](https://github.com/tv7/DeepPockets/wiki/Troubleshooting)** page. Still stuck?
-**[Open an issue](https://github.com/tv7/DeepPockets/issues/new)**: say what you pressed and what happened, and add `ViceHook.log`.
+**[Open an issue](https://github.com/tv7/DeepPockets/issues/new)**: say what you pressed and what happened, and add the log.
 
 ## For developers
 Visual Studio 2022, then `sh build.sh` in Git Bash (it runs the tests too). The picture maker is Rust: `cargo build --release` in `pictures`.

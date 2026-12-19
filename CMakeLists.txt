@@ -8,7 +8,7 @@ add_compile_definitions(WIN32_LEAN_AND_MEAN NOMINMAX)
 set(VH ${CMAKE_CURRENT_SOURCE_DIR}/third_party/vicehook)
 set(KEROSENE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/kerosene)
 
-add_library(deeppockets_core STATIC src/core.cpp src/refill.cpp)  # everything that can be tested without the game
+add_library(deeppockets_core STATIC src/core.cpp src/refill.cpp src/gistub.cpp)  # everything that can be tested without the game
 target_compile_options(deeppockets_core PRIVATE /W4)
 target_include_directories(deeppockets_core PUBLIC src)
 
@@ -18,12 +18,12 @@ add_custom_command(OUTPUT ${VH_LIB}
   DEPENDS ${VH}/ViceHook.def)
 add_custom_target(vicehook_lib DEPENDS ${VH_LIB})
 
-add_library(DeepPockets SHARED src/main.cpp src/db.cpp src/bag.cpp src/act.cpp src/cam.cpp src/ui.cpp src/game.cpp src/hide.cpp src/patch.cpp src/steady.cpp src/mouse.cpp src/art.cpp src/photos.cpp src/padblock.cpp ${KEROSENE}/metaped.cpp)
-set_source_files_properties(src/main.cpp src/db.cpp src/bag.cpp src/act.cpp src/cam.cpp src/ui.cpp src/game.cpp src/hide.cpp src/patch.cpp src/steady.cpp src/mouse.cpp src/art.cpp src/photos.cpp src/padblock.cpp PROPERTIES COMPILE_OPTIONS /W4)
+add_library(DeepPockets SHARED src/main.cpp src/db.cpp src/bag.cpp src/act.cpp src/cam.cpp src/ui.cpp src/game.cpp src/hide.cpp src/patch.cpp src/steady.cpp src/mouse.cpp src/art.cpp src/photos.cpp src/padblock.cpp src/gipad.cpp ${KEROSENE}/metaped.cpp)
+set_source_files_properties(src/main.cpp src/db.cpp src/bag.cpp src/act.cpp src/cam.cpp src/ui.cpp src/game.cpp src/hide.cpp src/patch.cpp src/steady.cpp src/mouse.cpp src/art.cpp src/photos.cpp src/padblock.cpp src/gipad.cpp PROPERTIES COMPILE_OPTIONS /W4)
 set_target_properties(DeepPockets PROPERTIES SUFFIX ".asi")
 target_include_directories(DeepPockets PRIVATE ${KEROSENE} ${VH}/inc)
 add_dependencies(DeepPockets vicehook_lib)
-target_link_libraries(DeepPockets PRIVATE deeppockets_core ${VH_LIB} user32 gdi32)
+target_link_libraries(DeepPockets PRIVATE deeppockets_core ${VH_LIB} user32 gdi32 cfgmgr32)
 
 enable_testing()
 add_executable(deeppockets_tests tests/test_core.cpp)

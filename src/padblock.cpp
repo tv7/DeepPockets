@@ -100,6 +100,19 @@ bool jumpVia(Jump& j, uint8_t* at, void* fn, void** before) {
 // XInput: larp's own import of XInputGetState.
 void** g_slot = nullptr;
 void* g_slotWas = nullptr;
+// The mouse: the layer's own import of GetRawInputData. larp and VODKA turn the camera with the raw mouse counts
+// themselves, past the cursor and past the game: while the screen is open those counts are 0 (buttons pass).
+using RawGet = UINT(WINAPI*)(HRAWINPUT, UINT, LPVOID, PUINT, UINT);
+RawGet g_rawGet = nullptr;
+void** g_rawSlot = nullptr;
+UINT WINAPI myRawGet(HRAWINPUT h, UINT cmd, LPVOID data, PUINT size, UINT header) {
+    const UINT r = g_rawGet(h, cmd, data, size, header);
+    if (g_on && cmd == RID_INPUT && data && r != UINT(-1) && r >= sizeof(RAWINPUTHEADER) + offsetof(RAWMOUSE, ulExtraInformation)) {
+        auto* in = static_cast<RAWINPUT*>(data);
+        if (in->header.dwType == RIM_TYPEMOUSE && !(in->data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE)) in->data.mouse.lLastX = in->data.mouse.lLastY = 0;
+    }
+    return r;
+}
 void** importSlot(HMODULE m, const char* dll, const char* fn) {
     auto* b = reinterpret_cast<uint8_t*>(m);
     const auto* nt = reinterpret_cast<IMAGE_NT_HEADERS*>(b + reinterpret_cast<IMAGE_DOS_HEADER*>(b)->e_lfanew);
@@ -131,7 +144,11 @@ void undo(Jump& j) {
 }  // namespace
 
 bool arm(std::string* why) {
-    if (g_jumps[0].at || g_slot) return true;
+    if (g_jumps[0].at || g_slot || g_rawSlot) return true;
+    if (void** s = importSlot(GetModuleHandleW(nullptr), "user32.dll", "GetRawInputData")) {
+        g_rawGet = reinterpret_cast<RawGet>(*s);
+        if (setSlot(s, reinterpret_cast<void*>(&myRawGet))) g_rawSlot = s;
+    }
     g_readers[0] = rangeOf(L"ViceHook.dll");
     g_readers[1] = rangeOf(L"vise_core.dll");  // under VISE the bridge asks VISE's core for the pad
     if (!g_readers[0].lo) { *why = "ViceHook isn't loaded"; return false; }
@@ -165,8 +182,11 @@ void disarm() {
     g_on = false;
     if (g_slot) setSlot(g_slot, g_slotWas);
     g_slot = nullptr;
+    if (g_rawSlot) setSlot(g_rawSlot, reinterpret_cast<void*>(g_rawGet));
+    g_rawSlot = nullptr;
     for (Jump& j : g_jumps) undo(j);
     Sleep(20);  // a call that is under way finishes before the mod goes
 }
 void set(bool on) { g_on = on; }
+bool mouse() { return g_rawSlot != nullptr; }
 }  // namespace padblock

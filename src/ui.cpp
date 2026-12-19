@@ -19,6 +19,7 @@
 #include "mouse.h"
 #include "natives.h"
 #include "photos.h"
+#include "gipad.h"
 #include "padblock.h"
 #include "steady.h"
 
@@ -685,6 +686,22 @@ void look(const Card& c) {
     ask(std::move(d));
 }
 void seeMore();
+// An item's actions in the order they're listed, and so their keys: Enter or A, X, then T or holding X.
+std::vector<void (*)(uint32_t)> itemActions(const Card& c) {
+    const bag::Thing* t = thing(S.who, c.item);
+    std::vector<void (*)(uint32_t)> v;
+    if (t && playing() && db::use(c.item).action) v.push_back(useIt);
+    if (t && t->pocket) v.push_back(giveIt);
+    if (c.theirs) v.push_back(takeIt);
+    return v;
+}
+bool itemAction(size_t i) {
+    const Card* c = S.tab == Items ? current() : nullptr;
+    if (!c) return false;
+    const auto v = itemActions(*c);
+    if (i < v.size()) v[i](c->item);
+    return true;
+}
 void mainThing() {
     if (S.tab == Loadouts) return S.loAt < int(loadouts().size()) ? wearLoadout(loadouts()[size_t(S.loAt)]) : newLoadout();
     const Card* c = current();
@@ -696,9 +713,7 @@ void mainThing() {
     }
     if (S.tab == Clothes) return wearIt(item);
     if (S.tab == Collection) return look(*c);
-    if (c->count && playing() && db::use(item).action) return useIt(item);
-    if (c->count) return giveIt(item);
-    takeIt(item);
+    itemAction(0);
 }
 void changeWhat() {  // every place of the Loadout, to pick the one to change
     if (S.loAt >= int(loadouts().size())) return;
@@ -728,11 +743,11 @@ void secondThing() {
     if (S.tab == Weapons && c->on) {
         const bag::Weapon* w = weapon(c->item);
         if (w && w->gun.kind != Kind::Other) putAway(c->item);
-    } else if (S.tab == Items) {
-        if (c->count) giveIt(c->item);
-        else takeIt(c->item);
+    } else {
+        itemAction(1);
     }
 }
+void fourthThing() { itemAction(2); }  // T, or holding X: the third of an item's actions
 void thirdThing() {
     if (S.tab == Loadouts) return rename();
     if (const Card* c = current()) favourite(c->item);

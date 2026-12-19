@@ -1,6 +1,6 @@
-# Deep Pockets: where it stands (2026-12-18)
+# Deep Pockets: where it stands (2026-12-19)
 
-1.5.1 is released: github.com/tv7/DeepPockets. It takes the place of One Wheel. Everything in the README was tried in the game.
+1.6.0 is released (VODKA, PlayStation controllers): github.com/tv7/DeepPockets. It takes the place of One Wheel. Everything in the README was tried in the game.
 
 **Build and try:** `sh build.sh`; the picture maker: `cargo build --release` in `pictures`. On the author's PC `lab/dp.sh` builds,
 installs and reloads it in the running game (`lab/` isn't in the repo). The recipes are made with `lab/recipe-src` (see HOW.txt there).
@@ -66,3 +66,17 @@ the next start. A first start (no pictures folder) only writes the mark: tried f
   while open (0 vs ~55k pixels changed), d-pad still walks the cards.
 - Not yet: the same build on AMER again (the old `E9` path is unchanged), PlayStation pads under VODKA (its own HID reader, not
   SDL, by default: those aren't kept from the game), Lucia and the quick row there.
+
+## Controllers and the mouse (1.6.0, 2026-12-19)
+- **Every pad:** `gipad`/`gistub` put a stub in the game's own GameInput reading table (vtable slot 22, GetGamepadState), as
+  Kerosene's `pads.cpp` does. It filters for a time window renewed every frame (lapses by itself 0.4 s after), and Deep Pockets
+  reads the real pad below it, so a PlayStation pad the layer reads itself (its HID reader; ViceHook doesn't see it) works too.
+  Tried with the owner's GameSir Cyclone 2 in Xbox and DS4 mode, on AMER and VODKA. Kerosene's own stub chains on top: fine.
+- **PlayStation names:** `gipad::sony()` looks for a Sony HID device (VID 054C) every 3 s; the hints show ✕ ○ □ △, L1, Share/Create.
+- **AMER and PlayStation:** `dualsense = 0` in `G:/amer/launcher-config.ini` made the game ignore a DS4 completely; it's 1 now.
+- **The mouse:** larp and VODKA turn the camera themselves with raw mouse counts (GetRawInputData, the exe's import). padblock
+  zeroes the movement of those reports while the screen is open. Blocking WM_MOUSEMOVE in the low-level hook did nothing.
+- **Known, left as is (owner's choice):** on AMER, if the game got the focus back without a click (Alt+Tab), Windows' pointer
+  shows next to ours while the screen is open: AMER hides it only once a click captures the mouse, and the screen eats clicks.
+- **Items:** an item's actions get their keys by their order: Enter/A, X/X, T/hold X (Take from Lucia had none).
+

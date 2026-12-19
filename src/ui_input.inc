@@ -32,7 +32,21 @@ void readPad() {
     VhPad p{};
     const uint32_t was = P.down;
     P = {};
-    if (!get || !get(&p)) return;
+    gipad::tick();
+    gistub::State g{};  // the pad as the game gets it: also a PlayStation pad the layer reads itself, which ViceHook doesn't see
+    const bool gi = gipad::read(&g);
+    if (!(get && get(&p)) && !gi) return;
+    if (gi) {  // both: the one pushed further
+        const auto s16 = [](float v) { return SHORT(std::clamp(v, -1.f, 1.f) * 32767.f); };
+        const auto more = [](SHORT a, SHORT b) { return abs(b) > abs(a) ? b : a; };
+        p.buttons |= WORD(gistub::toXInput(g.buttons));
+        p.leftTrigger = std::max(p.leftTrigger, BYTE(std::clamp(g.lt, 0.f, 1.f) * 255.f));
+        p.rightTrigger = std::max(p.rightTrigger, BYTE(std::clamp(g.rt, 0.f, 1.f) * 255.f));
+        p.thumbLX = more(p.thumbLX, s16(g.lx));
+        p.thumbLY = more(p.thumbLY, s16(g.ly));
+        p.thumbRX = more(p.thumbRX, s16(g.rx));
+        p.thumbRY = more(p.thumbRY, s16(g.ry));
+    }
     P.there = true;
     P.down = p.buttons | (p.leftTrigger > 100 ? kLt : 0u) | (p.rightTrigger > 100 ? kRt : 0u);
     if (S.open) {  // the left stick walks too, once you push it all the way
@@ -284,6 +298,7 @@ void screenKey(const Key& k) {
         case VK_NEXT: for (int i = 0; i < gridOf(S.tab).rows; ++i) step(0, 1); return;
         case VK_RETURN: case VK_SPACE: return mainThing();
         case 'X': return secondThing();
+        case 'T': return fourthThing();
         case 'F': if (S.tab != Loadouts) thirdThing(); return;
         case 'R': if (S.tab == Loadouts) rename(); return;
         case 'M': return moreThings();
@@ -308,7 +323,11 @@ void usePad() {
     if (aSince && !(P.down & kA)) { aSince = 0; if (!aDone) return mainThing(); }
     if (aSince && !aDone && now() - aSince > 450) { aDone = true; return moreThings(); }
     if (P.hit & kB) return close();
-    if (P.hit & kX) return secondThing();
+    static uint64_t xSince = 0;  // X: let go for the second action, hold for the third (as A)
+    static bool xDone = false;
+    if (P.hit & kX) { xSince = now(); xDone = false; }
+    if (xSince && !(P.down & kX)) { xSince = 0; if (!xDone) return secondThing(); }
+    if (xSince && !xDone && now() - xSince > 450) { xDone = true; return fourthThing(); }
     if (P.hit & kY) return thirdThing();
     if (P.hit & kLb) return goTab(S.tab - 1);
     if (P.hit & kRb) return goTab(S.tab + 1);
@@ -372,6 +391,8 @@ void turn() {
     if (!front) memset(g_down, 0, sizeof g_down);
     readPad();
     padblock::set(S.open || S.quick || g_rest != 0);  // the controller is ours, and the press that closed it too
+    gipad::keep(S.open || S.quick || g_rest != 0 ? gipad::Keep::All : gipad::Keep::Nothing);  // the same for any pad
+  // the controller is ours, and the press that closed it too
     const Ped me = game_::me();
     const bool busy = game_::there(me) && game_::busy(me);
     const int who = game_::there(me) && !busy ? game_::who(me) : -1;  // busy: as if you weren't there
@@ -387,6 +408,7 @@ void turn() {
         // RB and up must not take out your phone too: no d-pad for the game while RB is down. A and B go through.
         const bool ours = who >= 0 && (P.down & kRb) && !(P.down & (kA | kB));
         if (g_rest || S.restKeys || ours) blockGameInput((g_rest || ours ? VH_BLOCK_PAD_NAV : 0) | (S.restKeys ? VH_BLOCK_KEYBOARD : 0));
+        if (ours && !g_rest) gipad::keep(gipad::Keep::Dpad);
         if (const std::string s = H->said(); !s.empty()) { S.say = s; S.sayUntil = now() + 3000; S.bad = true; S.canUndo = false; }
         if (now() < S.sayUntil && S.bad) drawToast();
         if (who < 0) { nSince = 0; return art::finish(); }
