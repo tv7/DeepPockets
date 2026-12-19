@@ -92,7 +92,8 @@ the next start. A first start (no pictures folder) only writes the mark: tried f
 ## Next time (open points, 2026-12-19)
 - **aVIary** (mod manager, github.com/CrumbleCode/aVIary-registry, `mods/deep-pockets.json`) lists the mod; its hourly bot
   adds new GitHub releases for a curator. Its rules install to `{mods}/`, which on VODKA is `vodka.exe`'s own `mods` folder, but
-  VISE loads ViceHook mods from `plugins`: through aVIary it likely doesn't start on VODKA. Not raised with them yet.
+  VISE loads ViceHook mods from `plugins`: through aVIary it likely doesn't start on VODKA. Owner decided (2026-12-19)
+  not to raise it: GitHub is the main download for players. Don't bring it up again unless asked.
 - Player replies: a player used N for Leonida Map; told to use `key open F7` (1.7.0).
 - Test installs: AMER at G:/amer (mods/DeepPockets.ini has the usual keys), VODKA 0.8.1 at Downloads/vodka-0.8.1/app
   (start with the scratch vstart.ps1 or start-gta6.cmd; plugins/ has DeepPockets 1.7.0).
