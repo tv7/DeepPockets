@@ -97,7 +97,7 @@ bool jumpVia(Jump& j, uint8_t* at, void* fn, void** before) {
     return true;
 }
 
-// XInput: larp's own import of XInputGetState.
+// XInput: the layer's own import of XInputGetState.
 void** g_slot = nullptr;
 void* g_slotWas = nullptr;
 // The mouse: the layer's own import of GetRawInputData. larp and VODKA turn the camera with the raw mouse counts
@@ -113,6 +113,21 @@ UINT WINAPI myRawGet(HRAWINPUT h, UINT cmd, LPVOID data, PUINT size, UINT header
     }
     return r;
 }
+// The same for the whole queue at once, as a native layer's mouse thread may read it.
+using RawBuf = UINT(WINAPI*)(PRAWINPUT, PUINT, UINT);
+RawBuf g_rawBuf = nullptr;
+void** g_bufSlot = nullptr;
+UINT WINAPI myRawBuf(PRAWINPUT data, PUINT size, UINT header) {
+    const UINT n = g_rawBuf(data, size, header);
+    if (g_on && data && n != UINT(-1)) {
+        RAWINPUT* in = data;
+        for (UINT i = 0; i < n; ++i) {
+            if (in->header.dwType == RIM_TYPEMOUSE && !(in->data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE)) in->data.mouse.lLastX = in->data.mouse.lLastY = 0;
+            in = reinterpret_cast<RAWINPUT*>((uintptr_t(in) + in->header.dwSize + 7) & ~uintptr_t(7));  // NEXTRAWINPUTBLOCK
+        }
+    }
+    return n;
+}
 void** importSlot(HMODULE m, const char* dll, const char* fn) {
     auto* b = reinterpret_cast<uint8_t*>(m);
     const auto* nt = reinterpret_cast<IMAGE_NT_HEADERS*>(b + reinterpret_cast<IMAGE_DOS_HEADER*>(b)->e_lfanew);
@@ -126,6 +141,26 @@ void** importSlot(HMODULE m, const char* dll, const char* fn) {
             if (IMAGE_SNAP_BY_ORDINAL(names->u1.Ordinal)) continue;
             if (strcmp(reinterpret_cast<IMAGE_IMPORT_BY_NAME*>(b + names->u1.AddressOfData)->Name, fn) == 0) return reinterpret_cast<void**>(&slots->u1.Function);
         }
+    }
+    return nullptr;
+}
+// larp and its forks are the .exe itself; a native build (Vodka Continued 1.1.4) reads the mouse and the controller in a
+// DLL beside it (hustler_game.dll). So: the .exe, then the DLLs in its folder.
+void** layerSlot(const char* dll, const char* fn) {
+    const HMODULE exe = GetModuleHandleW(nullptr);
+    if (void** s = importSlot(exe, dll, fn)) return s;
+    wchar_t home[MAX_PATH] = {}, path[MAX_PATH] = {};
+    GetModuleFileNameW(exe, home, MAX_PATH);
+    wchar_t* end = wcsrchr(home, L'\\');
+    if (!end) return nullptr;
+    const size_t len = size_t(end - home) + 1;
+    HMODULE all[1024];
+    DWORD bytes = 0;
+    if (!EnumProcessModules(GetCurrentProcess(), all, sizeof all, &bytes)) return nullptr;
+    for (DWORD i = 0; i < bytes / sizeof(HMODULE) && i < 1024; ++i) {
+        const DWORD n = GetModuleFileNameW(all[i], path, MAX_PATH);
+        if (all[i] == exe || n <= len || n >= MAX_PATH || _wcsnicmp(path, home, len) != 0 || wcschr(path + len, L'\\')) continue;
+        if (void** s = importSlot(all[i], dll, fn)) return s;
     }
     return nullptr;
 }
@@ -145,9 +180,13 @@ void undo(Jump& j) {
 
 bool arm(std::string* why) {
     if (g_jumps[0].at || g_slot || g_rawSlot) return true;
-    if (void** s = importSlot(GetModuleHandleW(nullptr), "user32.dll", "GetRawInputData")) {
+    if (void** s = layerSlot("user32.dll", "GetRawInputData")) {
         g_rawGet = reinterpret_cast<RawGet>(*s);
         if (setSlot(s, reinterpret_cast<void*>(&myRawGet))) g_rawSlot = s;
+    }
+    if (void** s = layerSlot("user32.dll", "GetRawInputBuffer")) {
+        g_rawBuf = reinterpret_cast<RawBuf>(*s);
+        if (setSlot(s, reinterpret_cast<void*>(&myRawBuf))) g_bufSlot = s;
     }
     g_readers[0] = rangeOf(L"ViceHook.dll");
     g_readers[1] = rangeOf(L"vise_core.dll");  // under VISE the bridge asks VISE's core for the pad
@@ -167,7 +206,7 @@ bool arm(std::string* why) {
             }
         }
     }
-    if (void** s = importSlot(GetModuleHandleW(nullptr), "xinput1_4.dll", "XInputGetState")) {
+    if (void** s = layerSlot("xinput1_4.dll", "XInputGetState")) {
         g_xget = reinterpret_cast<XGet>(*s);
         if (setSlot(s, reinterpret_cast<void*>(&myXGet))) {
             g_slot = s;
@@ -184,6 +223,8 @@ void disarm() {
     g_slot = nullptr;
     if (g_rawSlot) setSlot(g_rawSlot, reinterpret_cast<void*>(g_rawGet));
     g_rawSlot = nullptr;
+    if (g_bufSlot) setSlot(g_bufSlot, reinterpret_cast<void*>(g_rawBuf));
+    g_bufSlot = nullptr;
     for (Jump& j : g_jumps) undo(j);
     Sleep(20);  // a call that is under way finishes before the mod goes
 }

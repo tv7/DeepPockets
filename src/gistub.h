@@ -33,4 +33,25 @@ Data* at(void* code);                 // the data of a stub of ours already ther
 uint32_t toXInput(uint32_t gi);
 uint32_t fromXInput(uint32_t x);  // the other way (the triggers have no bit)
 constexpr uint32_t kGiDpad = 0x40 | 0x80 | 0x100 | 0x200;
+
+// The same pad is often read twice: by ViceHook (0.38 reads PlayStation pads itself) and as the game gets it, a little
+// later. Put together, a quick tap was two presses: the late one began when the first had ended. So one reading counts at a
+// time: the one that is pushed first, until it has been at rest for kEchoMs.
+constexpr uint64_t kEchoMs = 250;
+struct OneReader {
+    int from = 0;         // 0: ViceHook, 1: the game's own pad
+    uint64_t pushedAt = 0;
+    int pick(bool hook, bool own, uint64_t now) {
+        const bool mine = from ? own : hook, other = from ? hook : own;
+        if (!mine && other && now - pushedAt > kEchoMs) from = !from;
+        if (mine || (from ? own : hook)) pushedAt = now;
+        return from;
+    }
+};
+
+// The game's own pad object (1.0.2.1), which a native layer fills by itself, with no GameInput between (Kerosene's
+// tests/pads/native_stub.c, MIT): +0x30 the buttons, a bit for each button number, +0x4A8 what they are made from,
+// +0x38 the sticks (left x y, right x y), +0x48 the triggers and then each button as a float, +0x45C 1: a pad is there.
+bool padObject(const uint8_t* pad, State* out);               // false: no pad there
+void filterObject(uint8_t* pad, uint32_t keep, bool still);   // only the buttons in keep (GameInput's); still: sticks and triggers at rest
 }  // namespace gistub

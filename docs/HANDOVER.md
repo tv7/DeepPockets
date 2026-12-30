@@ -1,6 +1,6 @@
-# Deep Pockets: where it stands (2026-12-19)
+# Deep Pockets: where it stands (2026-12-30)
 
-1.7.0 is released (own keys; 1.6.0: VODKA, PlayStation controllers): github.com/tv7/DeepPockets. It takes the place of One Wheel. Everything in the README was tried in the game.
+1.7.1 is released (Vodka Continued's native renderer, whole-look Loadouts; 1.7.0: own keys; 1.6.0: VODKA, PlayStation controllers): github.com/tv7/DeepPockets. It takes the place of One Wheel. Everything in the README was tried in the game.
 
 **Build and try:** `sh build.sh`; the picture maker: `cargo build --release` in `pictures`. On the author's PC `lab/dp.sh` builds,
 installs and reloads it in the running game (`lab/` isn't in the repo). The recipes are made with `lab/recipe-src` (see HOW.txt there).
@@ -98,3 +98,19 @@ the next start. A first start (no pictures folder) only writes the mark: tried f
 - Test installs: AMER at G:/amer (mods/DeepPockets.ini has the usual keys), VODKA 0.8.1 at Downloads/vodka-0.8.1/app
   (start with the scratch vstart.ps1 or start-gta6.cmd; plugins/ has DeepPockets 1.7.0).
 
+
+## Vodka Continued 1.1.4, native renderer (1.7.1, 2026-12-30)
+- Its `larp.exe` is the same game build with a bigger image (0B073000, not 0B06D000), so `metaped.cpp` said "needs game build
+  1.0.2.1" and no clothes worked. The size check is gone, as in Kerosene 0.15.5; the ped pool's address is checked by an
+  instruction that reads it instead. All 17 routines were compared with the running game: the same.
+- Mouse and Xbox pads are read in `hustler_game.dll` beside the exe: `padblock` looks there too (`layerSlot`), and also covers
+  `GetRawInputBuffer`.
+- No GameInput there: `gipad` filters the game's own pad objects (table slot 2, after the update at +0x7A4150). Kerosene puts its
+  filter there once and gives up if another mod's is in first, so ours goes in only while something is kept from the game,
+  never in the first 10 s, and comes out again.
+- ViceHook 0.38 reads PlayStation pads itself. Its reading and the game's, put together, made a quick tap two presses
+  (R1 skipped a tab): `gistub::OneReader` follows one of them at a time. Owner tried it with the Cyclone 2 in DS4 mode.
+- Not tried with 1.7.1: Vodka Continued's Legacy renderer, AMER, VODKA.
+- Loadouts keep the whole body (`Loadout::look`, ini line `looks`) when it wears pieces the wardrobe doesn't list as worn
+  (put on by Kerosene); `act::dressAs` puts it back in rounds: missing pieces first, then the extra ones off.
+- Changing clothes works there (owner, in game). Installed and reloaded live beside Kerosene 0.15.5 on ViceHook 0.3.4. Then restarted on ViceHook 0.38.0: no issues (owner).

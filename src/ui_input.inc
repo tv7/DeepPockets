@@ -36,18 +36,24 @@ void readPad() {
     gipad::tick();
     gistub::State g{};  // the pad as the game gets it: also a PlayStation pad the layer reads itself, which ViceHook doesn't see
     const bool gi = gipad::read(&g);
-    if (!(get && get(&p)) && !gi) return;
-    if (gi) {  // both: the one pushed further
+    const bool vh = get && get(&p);
+    if (!vh && !gi) return;
+    VhPad own{};
+    if (gi) {
         const auto s16 = [](float v) { return SHORT(std::clamp(v, -1.f, 1.f) * 32767.f); };
-        const auto more = [](SHORT a, SHORT b) { return abs(b) > abs(a) ? b : a; };
-        p.buttons |= WORD(gistub::toXInput(g.buttons));
-        p.leftTrigger = std::max(p.leftTrigger, BYTE(std::clamp(g.lt, 0.f, 1.f) * 255.f));
-        p.rightTrigger = std::max(p.rightTrigger, BYTE(std::clamp(g.rt, 0.f, 1.f) * 255.f));
-        p.thumbLX = more(p.thumbLX, s16(g.lx));
-        p.thumbLY = more(p.thumbLY, s16(g.ly));
-        p.thumbRX = more(p.thumbRX, s16(g.rx));
-        p.thumbRY = more(p.thumbRY, s16(g.ry));
+        own.buttons = WORD(gistub::toXInput(g.buttons));
+        own.leftTrigger = BYTE(std::clamp(g.lt, 0.f, 1.f) * 255.f);
+        own.rightTrigger = BYTE(std::clamp(g.rt, 0.f, 1.f) * 255.f);
+        own.thumbLX = s16(g.lx);
+        own.thumbLY = s16(g.ly);
+        own.thumbRX = s16(g.rx);
+        own.thumbRY = s16(g.ry);
     }
+    const auto pushed = [](const VhPad& v) {
+        return v.buttons || v.leftTrigger > 60 || v.rightTrigger > 60 || abs(v.thumbLX) >= 8000 || abs(v.thumbLY) >= 8000 || abs(v.thumbRX) >= 8000 || abs(v.thumbRY) >= 8000;
+    };
+    static gistub::OneReader reader;  // never both together: one tap would be two presses
+    if (reader.pick(vh && pushed(p), gi && pushed(own), GetTickCount64())) p = own;
     P.there = true;
     P.raw = p.buttons | (p.leftTrigger > 100 ? kLt : 0u) | (p.rightTrigger > 100 ? kRt : 0u);
     P.rawHit = P.raw & ~wasRaw;
@@ -419,7 +425,8 @@ void turn() {
     if (!front) memset(g_down, 0, sizeof g_down);
     readPad();
     padblock::set(S.open || S.quick || g_rest != 0);  // the controller is ours, and the press that closed it too
-    gipad::keep(S.open || S.quick || g_rest != 0 ? gipad::Keep::All : gipad::Keep::Nothing);  // the same for any pad
+    const bool allOurs = S.open || S.quick || g_rest != 0;  // the same for any pad
+    if (allOurs) gipad::keep(gipad::Keep::All);
   // the controller is ours, and the press that closed it too
     const Ped me = game_::me();
     const bool busy = game_::there(me) && game_::busy(me);
@@ -439,6 +446,7 @@ void turn() {
         const bool ours = who >= 0 && (P.raw & hold) && !(P.raw & (kA | kB) & ~combo);
         if (g_rest || S.restKeys || ours) blockGameInput((g_rest || (ours && (combo & keys::kDpad)) ? VH_BLOCK_PAD_NAV : 0) | (S.restKeys ? VH_BLOCK_KEYBOARD : 0));
         if (ours && !g_rest) gipad::keep(gipad::Keep::Some, combo);
+        else if (!allOurs) gipad::keep(gipad::Keep::Nothing);
         if (const std::string s = H->said(); !s.empty()) { S.say = s; S.sayUntil = now() + 3000; S.bad = true; S.canUndo = false; }
         if (now() < S.sayUntil && S.bad) drawToast();
         if (who < 0) { nSince = 0; return art::finish(); }

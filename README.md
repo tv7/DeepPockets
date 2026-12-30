@@ -26,8 +26,8 @@ Everything you own in GTA VI, on one screen: weapons, clothes, items, Loadouts a
 | | |
 |---|---|
 | **GTA VI, Xbox Series version 1.0.2.1** | On any other version the mod switches itself off and says so in the log. |
-| **A PC layer that runs it** | Tested on AMER 5.2.5 (a build of [larp](https://github.com/larpcity/larp)) and [VODKA](https://github.com/skuza-oss/vodka) 0.8.1. |
-| **A loader** (free) | On AMER and larp: [ViceHook](https://github.com/0x000NULL/vicehook), tested with 0.10.0 and 0.3.4. Already using [Kerosene](https://github.com/ACDevkit/Kerosene)? Then you have it. On VODKA: [VISE](https://github.com/letilav0/VISE), tested with 0.9.0. |
+| **A PC layer that runs it** | Tested on AMER 5.2.5 (a build of [larp](https://github.com/larpcity/larp)) and [VODKA](https://github.com/skuza-oss/vodka) 0.8.1; 1.7.1 also on Vodka Continued 1.1.4 with its Native renderer. |
+| **A loader** (free) | On AMER, larp and Vodka Continued: [ViceHook](https://github.com/0x000NULL/vicehook), tested with 0.38.0, 0.10.0 and 0.3.4. Already using [Kerosene](https://github.com/ACDevkit/Kerosene)? Then you have it. On VODKA: [VISE](https://github.com/letilav0/VISE), tested with 0.9.0. |
 
 For offline story mode only.
 
@@ -64,6 +64,9 @@ For offline story mode only.
          └─ DeepPocketsPictures.exe   makes the pictures
    ```
 5. **Start the game** with **Play**, load your save and tap **N** (controller: **RB + down**).
+
+**Vodka Continued:** put `ViceHook.dll`, `DeepPockets.asi` and the `DeepPockets` folder into the `mods` folder next to
+`vodka-continued.exe`. It loads them by itself; the log is `mods\ViceHook.log`.
 
 The first time you open it, the pictures of everything you own are made in the background: about 15 seconds.
 

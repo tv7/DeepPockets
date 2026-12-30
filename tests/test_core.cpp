@@ -40,6 +40,35 @@ int main() {
         g_ok = false; s = {7, 1, 1, 1, 1, 1, 1}; d->until = d->zeroUntil = ~0ull; d->keep = 0;
         CHECK(!pad(nullptr, &s) && s.buttons == 7 && s.rx == 1);                                        // the layer said no: untouched
         g_ok = true;
+        {  // one tap, read by ViceHook at 0-60 ms and by the game 80 ms later: one press; and a pad only the game sees counts
+            gistub::OneReader r;
+            int presses = 0;
+            bool was = false;
+            for (uint64_t t = 1000; t < 1300; t += 10) {
+                const bool hook = t < 1060, own = t >= 1080 && t < 1140, is = r.pick(hook, own, t) ? own : hook;
+                presses += is && !was;
+                was = is;
+            }
+            CHECK(presses == 1);
+            CHECK(r.pick(false, true, 2000) == 1 && r.pick(true, false, 2100) == 1 && r.pick(true, false, 2300) == 0);
+        }
+        {  // a native layer's pad object: A, LB and d-pad down, left stick and right trigger pushed
+            alignas(8) uint8_t o[0x4B0] = {};
+            const auto f = [&](size_t off, float v) { memcpy(o + off, &v, 4); };
+            const auto u = [&](size_t off) { uint32_t v; memcpy(&v, o + off, 4); return v; };
+            const uint32_t down = 1u << 6 | 1u << 2 | 1u << 14;
+            gistub::State p{};
+            CHECK(!gistub::padObject(o, &p));
+            o[0x45C] = 1;
+            memcpy(o + 0x30, &down, 4); memcpy(o + 0x4A8, &down, 4);
+            for (const int n : {6, 2, 14}) f(0x48 + size_t(n) * 4, 1.f);
+            f(0x3C, 0.9f); f(0x4C, 0.8f);
+            CHECK(gistub::padObject(o, &p) && gistub::toXInput(p.buttons) == (0x1000u | 0x100u | 0x2u) && p.ly == 0.9f && p.rt == 0.8f);
+            gistub::filterObject(o, ~gistub::kGiDpad, false);  // only the d-pad kept back
+            CHECK(u(0x30) == (1u << 6 | 1u << 2) && u(0x4A8) == u(0x30) && u(0x48 + 14 * 4) == 0 && u(0x48 + 6 * 4) != 0 && u(0x3C) != 0);
+            gistub::filterObject(o, 0, true);  // everything
+            CHECK(u(0x30) == 0 && u(0x4A8) == 0 && u(0x48 + 6 * 4) == 0 && u(0x3C) == 0 && u(0x4C) == 0 && o[0x45C] == 1);
+        }
         CHECK(gistub::toXInput(0x4 | 0x40 | 0x2 | 0x800 | 0x2000) == (0x1000 | 0x1 | 0x20 | 0x200 | 0x80));
     }
     {   // clothes
@@ -143,6 +172,18 @@ int main() {
         const Store w = fromOneWheel("hide_guns=1\njason.1=298D4E30,00000005|B825F7B9,00000001\njason.3=00000000|00000001\nlucia.2=00000000,|00000001\nlucia.9=00000000|00000001\njason.on=1\n");
         CHECK(w.loadouts[0].size() == 2 && w.loadouts[1].empty()); CHECK((w.loadouts[0].at(0) == Loadout{"Loadout 1", {0xB825F7B9, 1}, 0x298D4E30, {0x298D4E30, 5}, true}));
         CHECK(!w.loadouts[0].at(1).setsGuns && w.loadouts[0].at(1).name == "Loadout 3");
+    }
+    {   // a whole-body loadout: pieces on the body the wardrobe doesn't list as worn (Kerosene outfits)
+        CHECK(lookToKeep({1, 2}, {2, 1}).empty()); CHECK(lookToKeep({1}, {}).empty());
+        CHECK((lookToKeep({1}, {1, 9}) == std::vector<uint32_t>{1, 9})); CHECK((lookToKeep({}, {9}) == std::vector<uint32_t>{9}));
+        CHECK(sameLook({3, 1, 2}, {1, 2, 3})); CHECK(!sameLook({1, 2}, {1, 2, 3}));
+        Loadout k{"Kerosene fit", {1}, 0, {}, false}; k.look = {1, 0xAABBCCDD, 0x12345678};
+        Store s; s.loadouts[1] = {k, {"Plain", {7}, 0, {}, true}}; s.loadouts[0] = {k};
+        const std::string text = write(s);
+        CHECK(read(text) == s); CHECK(text.find("looks lucia 00000001,AABBCCDD,12345678") != std::string::npos);
+        CHECK(read("looks jason 00000001\n") == Store{});  // no loadout before it: nothing
+        CHECK(read("loadout jason 00000000 any 00000001 A\nlooks jason zz\n").loadouts[0].at(0).look.empty());
+        Loadout e; e.look = {5}; CHECK(!e.empty());
     }
     {   // new things
         Store s; CHECK(notice(s, {1, 2}, 100)); CHECK(s.fresh.empty() && s.since[1] == 0); CHECK(!notice(s, {1, 2}, 200));

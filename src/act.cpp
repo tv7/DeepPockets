@@ -3,6 +3,7 @@
 #include <windows.h>
 #include <algorithm>
 #include <cstring>
+#include <map>
 
 #include "db.h"
 #include "kerosene.h"
@@ -128,19 +129,48 @@ std::vector<uint32_t> look(const Ped& p) {
         for (const auto& w : v) if (w.item && metaped::listable(w.cat) && !metaped::hair(w.cat)) is.push_back(w.item);
     return is;
 }
+// Exactly this look on the body (a whole-body loadout, or undo after the other one was dressed). Kerosene's way (its
+// wardrobe's 1:1 pass, MIT): first the wardrobe's own pieces, worn the honest way; then rounds that read the body again,
+// put on what is missing (each by its own key, once its files are there) and only then take off what doesn't belong.
+// Missing before extra: nobody is ever left bare. Hair and the body itself are never touched.
 std::string dressAs(const Ped& p, int who, const std::vector<uint32_t>& look) {
     std::string why;
-    std::vector<metaped::Component> was, now;
-    Change off;
-    for (const Piece& x : game_::pieces(game_::wardrobe(p, who))) if (x.worn) off.off.push_back(x.item);
-    if (!off.empty() && !game_::change(p, who, off, &why)) util::log("clothes: %s", why.c_str());
-    metaped::look(p, &was, nullptr);
-    if (!metaped::dress(p, look, &why)) return "The game doesn't bring that outfit back";
-    for (int i = 0; i < 25; ++i) {
-        WAIT(100);
-        if (metaped::look(p, &now, nullptr) && metaped::differs(was, now)) { game_::remember(p, who); return ""; }
+    const auto has = [](const std::vector<uint32_t>& v, uint32_t x) { return std::find(v.begin(), v.end(), x) != v.end(); };
+    const auto owned = game_::pieces(game_::wardrobe(p, who));
+    std::vector<uint32_t> mine;
+    for (uint32_t x : look)
+        if (std::any_of(owned.begin(), owned.end(), [&](const Piece& o) { return o.item == x; })) mine.push_back(x);
+    if (const Change c = changeTo(owned, mine); !c.empty() && !game_::change(p, who, c, &why)) util::log("clothes: %s", why.c_str());
+    if (!metaped::canWear(&why)) { util::log("clothes: %s", why.c_str()); return "The game doesn't bring that outfit back"; }
+    std::map<uint32_t, int> tries;  // a piece that won't come is tried twice, not forever
+    std::vector<uint32_t> missing, extra;
+    for (int round = 0; round < 5; ++round) {
+        std::vector<metaped::Worn> on;
+        if (!::game::exists(p) || !metaped::worn(p, &on)) break;
+        const auto isOn = [&](uint32_t x) { return std::any_of(on.begin(), on.end(), [&](const metaped::Worn& w) { return w.item == x; }); };
+        missing.clear();
+        extra.clear();
+        for (uint32_t x : look) if (!isOn(x)) missing.push_back(x);
+        for (const metaped::Worn& w : on)
+            if (w.item && metaped::listable(w.cat) && !metaped::hair(w.cat) && !metaped::bodyPart(w.cat) && !has(look, w.item)) extra.push_back(w.item);
+        if (missing.empty() && extra.empty()) break;
+        std::vector<metaped::PieceKey> keys;
+        for (uint32_t x : missing) {
+            if (tries[x]++ >= 2) continue;
+            metaped::PieceKey k;
+            if (metaped::pieceKey(p, x, &k) && metaped::requestPiece(k)) keys.push_back(k);
+        }
+        for (int t = 0; t < 30 && std::any_of(keys.begin(), keys.end(), [](const metaped::PieceKey& k) { return metaped::pieceLoaded(k) == 0; }); ++t) WAIT(100);
+        for (const metaped::PieceKey& k : keys) if (metaped::pieceLoaded(k) == 1) metaped::wearPiece(p, k);
+        if (!keys.empty()) WAIT(200);
+        for (uint32_t x : extra) metaped::removeItem(p, x, nullptr);
+        WAIT(400);  // the game sometimes puts a piece back a moment later: the next round sees it
     }
-    return "The game doesn't bring that outfit back";
+    game_::remember(p, who);
+    if (missing.empty() && extra.empty()) return "";
+    util::log("clothes: the look differs in %zu missing, %zu extra", missing.size(), extra.size());
+    if (!missing.empty()) return missing.size() == 1 ? db::of(missing[0]).name + " didn't come back" : std::to_string(missing.size()) + " pieces didn't come back";
+    return "";
 }
 std::string wearOne(const Ped& p, int who, uint32_t item) {
     std::string why;

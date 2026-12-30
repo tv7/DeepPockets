@@ -3,6 +3,7 @@
 #include <windows.h>
 #include <cfgmgr32.h>
 #include <algorithm>
+#include <atomic>
 #include <cstring>
 #include <cwctype>
 #include <string>
@@ -118,11 +119,99 @@ int readRaw(gistub::State* out) {
     return ok ? 1 : 0;
 }
 int readGuarded(gistub::State* out) { __try { return readRaw(out); } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; } }
+
+// ---- A native layer (Vodka Continued 1.1.4, darner): it reads the pads itself and writes the game's pad objects in the place
+// of the game's pad update (+0x7A4150), with no GameInput. The game calls that update for each pad object through their table.
+// Ours goes into that table only while something is to be kept from the game, on top of whatever is there, and comes out
+// again after: Kerosene puts a filter of its own there once, at its start, and gives up if it finds another mod's.
+constexpr uint32_t kPadUpdate = 0x7A4150, kFirstPad = 0x9AB1CE0;
+constexpr size_t kUpdateSlot = 2;
+constexpr uint64_t kLetOthersFirst = 10000;  // after a start or a reload: Kerosene looks there in its first seconds
+using UpdateFn = void (*)(uint8_t* pad);
+uint8_t* g_native = nullptr;  // the first player's pad object
+void** g_updSlot = nullptr;
+std::atomic<UpdateFn> g_upd{nullptr};
+bool g_updIn = false;
+uint64_t g_born = 0;
+std::atomic<uint64_t> g_until{0}, g_seenAt{0};
+std::atomic<uint32_t> g_keep{~0u};
+std::atomic<bool> g_still{false};
+SRWLOCK g_seenLock = SRWLOCK_INIT;
+gistub::State g_seen{};  // the first pad with something pushed, before the filter
+uint8_t* g_seenPad = nullptr;
+
+bool pushed(const gistub::State& s) {
+    const auto far_ = [](float v) { return v > 0.25f || v < -0.25f; };
+    return s.buttons || far_(s.lx) || far_(s.ly) || far_(s.rx) || far_(s.ry) || far_(s.lt) || far_(s.rt);
+}
+void myUpdate(uint8_t* pad) {  // the game's input thread
+    g_upd.load()(pad);
+    gistub::State s;
+    if (!gistub::padObject(pad, &s)) return;
+    const uint64_t t = GetTickCount64();
+    AcquireSRWLockExclusive(&g_seenLock);
+    if (!g_seenPad || g_seenPad == pad || t - g_seenAt > 500 || (pushed(s) && !pushed(g_seen))) {
+        g_seenPad = pad;
+        g_seen = s;
+        g_seenAt = t;
+    }
+    ReleaseSRWLockExclusive(&g_seenLock);
+    if (t < g_until) gistub::filterObject(pad, g_keep, g_still);
+}
+bool swapSlot(void* from, void* to) {
+    DWORD old = 0;
+    if (!VirtualProtect(g_updSlot, sizeof(void*), PAGE_READWRITE, &old)) return false;
+    const bool ok = InterlockedCompareExchangePointer(g_updSlot, to, from) == from;
+    VirtualProtect(g_updSlot, sizeof(void*), old, &old);
+    return ok;
+}
+void filterIn() {
+    if (g_updIn || GetTickCount64() - g_born < kLetOthersFirst) return;
+    void* cur = *g_updSlot;
+    if (!readable(cur, 1)) return;
+    g_seenAt = 0;  // nothing seen from an earlier turn
+    g_upd = reinterpret_cast<UpdateFn>(cur);
+    g_updIn = swapSlot(cur, reinterpret_cast<void*>(&myUpdate));
+}
+void filterOut() {
+    if (g_updIn && swapSlot(reinterpret_cast<void*>(&myUpdate), reinterpret_cast<void*>(g_upd.load()))) g_updIn = false;
+}
+// 0: not such a layer, 1: one, but the game has no pad objects yet, 2: found
+int findNative() {
+    auto* base = static_cast<uint8_t*>(getGameBase());
+    if (!base || !readable(base, 0x400)) return 1;
+    const auto* nt = reinterpret_cast<IMAGE_NT_HEADERS64*>(base + reinterpret_cast<IMAGE_DOS_HEADER*>(base)->e_lfanew);
+    const uint8_t* at = base + kPadUpdate;
+    if (nt->FileHeader.TimeDateStamp != KEROSENE_GAME_BUILD || !readable(at, 19) || at[0] != 0xE9) return 0;
+    for (int i = 5; i < 19; ++i)
+        if (at[i] != 0xCC) return 0;
+    if (!readable(base + kFirstPad, 0x4AC)) return 0;
+    void** table = *reinterpret_cast<void***>(base + kFirstPad);
+    if (!table) return 1;
+    if (!readable(table + kUpdateSlot, sizeof(void*)) || !table[kUpdateSlot]) return 0;
+    g_updSlot = table + kUpdateSlot;
+    g_native = base + kFirstPad;
+    return 2;
+}
+bool readNative(gistub::State* out) {
+    if (!g_updIn) return gistub::padObject(g_native, out);  // as the game has it
+    AcquireSRWLockShared(&g_seenLock);
+    const bool ok = GetTickCount64() - g_seenAt < 500;
+    if (ok) *out = g_seen;
+    ReleaseSRWLockShared(&g_seenLock);
+    return ok || gistub::padObject(g_native, out);  // our first turn: the update hasn't run since
+}
 }  // namespace
 
 void tick() {
+    if (!g_born) g_born = GetTickCount64();
+    if (g_native) return;
     if (g_d || g_given || GetTickCount64() < g_next) return;
     g_next = GetTickCount64() + 3000;
+    if (const int n = findNative()) {
+        if (n == 2) util::log("controller: a native layer: the game's own pads are ours while the screen is open (PlayStation ones too)");
+        return;
+    }
     switch (installGuarded()) {
         case 0: util::log("controller: the game's own pad input is ours while the screen is open (any pad, PlayStation ones too)"); break;
         case 1: break;  // again in 3 s
@@ -132,6 +221,7 @@ void tick() {
 
 bool read(gistub::State* out) {
     *out = {};
+    if (g_native) return readNative(out);
     if (!g_d) return false;
     const int r = readGuarded(out);
     if (r < 0) {
@@ -144,6 +234,14 @@ bool read(gistub::State* out) {
 }
 
 void keep(Keep what, uint32_t xinput) {
+    if (g_native) {
+        g_keep = what == Keep::All ? 0u : ~gistub::fromXInput(xinput);
+        g_still = what == Keep::All;
+        g_until = what == Keep::Nothing ? 0 : GetTickCount64() + 400;
+        if (what == Keep::Nothing) filterOut();
+        else filterIn();
+        return;
+    }
     if (!g_d) return;
     const uint64_t t = GetTickCount64() + 400;
     g_d->keep = what == Keep::All ? 0u : ~gistub::fromXInput(xinput);
@@ -175,6 +273,18 @@ Sony sony() {
 }
 
 void disarm() {
+    if (g_native) {
+        g_until = 0;
+        const bool was = g_updIn;
+        filterOut();
+        if (g_updIn) {  // another mod went on top of ours and still calls it: then this copy stays in memory, passing through
+            HMODULE self;
+            GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN | GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, reinterpret_cast<LPCWSTR>(&myUpdate), &self);
+        } else if (was) {
+            Sleep(20);  // a call that is under way finishes before the mod goes
+        }
+        return;
+    }
     if (g_d) g_d->until = g_d->zeroUntil = 0;
     g_d = nullptr;
 }

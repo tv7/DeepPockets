@@ -44,7 +44,10 @@ struct Loadout {
     uint32_t gun = 0;            // what is in your hand; 0: nothing
     std::vector<uint32_t> guns;  // every gun on you, the one in your hand first
     bool setsGuns = true;        // false: it leaves your guns alone
-    bool empty() const { return clothes.empty() && guns.empty(); }
+    // The whole body, when it wore pieces the wardrobe doesn't list as worn (put on by Kerosene and the like):
+    // then this is what comes back, 1:1. Empty: the clothes say it all.
+    std::vector<uint32_t> look;
+    bool empty() const { return clothes.empty() && guns.empty() && look.empty(); }
     bool operator==(const Loadout&) const = default;
 };
 struct GunChange {
@@ -59,6 +62,9 @@ Loadout withGunAt(Loadout l, const std::vector<Gun>& owned, Kind kind, int n, ui
 Loadout withInHand(Loadout l, uint32_t item);  // one of its guns, or 0: empty hands
 Loadout carried(const std::vector<Gun>& owned, uint32_t hand);  // only the guns: what you have on you now
 bool carrying(const std::vector<Gun>& owned, const Loadout& want);
+// body: every piece on the body now; clothes: the worn ones the wardrobe knows. The body when it has more, else nothing.
+std::vector<uint32_t> lookToKeep(const std::vector<uint32_t>& clothes, const std::vector<uint32_t>& body);
+bool sameLook(std::vector<uint32_t> a, std::vector<uint32_t> b);
 
 // ---- Cards ---------------------------------------------------------------------------------------------------
 enum class Sort { Newest, Name, Kind, Power, Amount, kSorts };

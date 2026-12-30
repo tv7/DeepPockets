@@ -122,6 +122,7 @@ struct State {
     std::vector<int> list;
     std::set<uint32_t> first;             // on you when this was opened
     uint32_t hand = 0;
+    std::vector<uint32_t> body;  // every piece on you now, as the body shows it (also what Kerosene put on)
     uint64_t readAt = 0, openedAt = 0;
     float turn = 0;
     std::vector<Dialog> dialogs;
@@ -277,6 +278,7 @@ void refresh(const Ped& me, bool everything) {
     if (!bag::read(me, S.me, &b)) return;
     S.bag = std::move(b);
     S.hand = game_::inHand(me);
+    S.body = act::look(me);
     if (everything) {
         S.found = bag::collection(me);
         std::vector<uint32_t> all;
@@ -340,8 +342,16 @@ void putOn(Loadout l, bool clothes, bool guns, Look keep = nullptr, int who = -1
         std::string e;
         if (keep) *keep = act::look(p);
         if (guns && l.setsGuns) e = act::guns(p, who, l);
-        if (clothes && !l.clothes.empty())
-            if (std::string f = act::wear(p, who, l.clothes); !f.empty()) e = f;
+        // The whole body, 1:1, when the loadout has pieces the wardrobe doesn't (Kerosene's), or the body wears such
+        // pieces now: the wardrobe's own way would leave those on.
+        const auto foreign = [&] { return !lookToKeep(worn(game_::pieces(game_::wardrobe(p, who))), act::look(p)).empty(); };
+        if (clothes && !l.look.empty()) {
+            if (std::string f = act::dressAs(p, who, l.look); !f.empty()) e = f;
+        } else if (clothes && !l.clothes.empty()) {
+            std::vector<uint32_t> have;  // sold since: left out, as the wardrobe's way does
+            for (const Piece& x : game_::pieces(game_::wardrobe(p, who))) if (std::find(l.clothes.begin(), l.clothes.end(), x.item) != l.clothes.end()) have.push_back(x.item);
+            if (std::string f = foreign() ? (have.empty() ? std::string() : act::dressAs(p, who, have)) : act::wear(p, who, l.clothes); !f.empty()) e = f;
+        }
         return e;
     });
 }
@@ -358,6 +368,7 @@ void putBack(const Loadout& was, bool guns, const Look& look, int who = -1) {
 Loadout wornNow() {
     Loadout l = carried(bag::gunsOf(S.bag.who[S.me]), S.hand);
     l.clothes = worn(game_::pieces(S.bag.who[S.me].clothes));
+    l.look = lookToKeep(l.clothes, S.body);
     return l;
 }
 void changeGunsTo(const Loadout& want, const std::string& words) {
@@ -546,7 +557,8 @@ void keepStore(const Do& change) {
     relist();
 }
 bool isOn(const Loadout& l) {
-    return playing() && (l.clothes.empty() || wearing(game_::pieces(person().clothes), l.clothes)) && (!l.setsGuns || carrying(bag::gunsOf(person()), l));
+    const bool dressed = !l.look.empty() ? sameLook(l.look, S.body) : l.clothes.empty() || wearing(game_::pieces(person().clothes), l.clothes);
+    return playing() && dressed && (!l.setsGuns || carrying(bag::gunsOf(person()), l));
 }
 void typeText(const std::string& title, std::string start, std::function<void(std::string)> then) {
     const auto text = std::make_shared<std::string>(std::move(start));
@@ -589,7 +601,7 @@ void newLoadout() {
     rename();
 }
 void wearLoadout(const Loadout& l) {
-    if (!playing() && S.beside && !l.clothes.empty()) {  // the other one beside you: the clothes; the guns stay with them
+    if (!playing() && S.beside && (!l.clothes.empty() || !l.look.empty())) {  // the other one beside you: the clothes; the guns stay with them
         const int who = S.who;
         Loadout before;
         before.clothes = worn(game_::pieces(person().clothes));
@@ -607,6 +619,14 @@ void wearLoadout(const Loadout& l) {
     putOn(l, true, true, look);
     say(l.name, false, true);
 }
+// A whole-body loadout (look): the piece of this layer out of it, the new one (0: none) in.
+void lookPiece(Loadout& l, const std::vector<Piece>& owned, uint32_t layer, uint32_t item) {
+    if (l.look.empty()) return;
+    std::erase_if(l.look, [&](uint32_t x) {
+        return std::any_of(owned.begin(), owned.end(), [&](const Piece& o) { return o.item == x && layerOf(o.slot) == layer; });
+    });
+    if (item) l.look.push_back(item);
+}
 void addToLoadout(uint32_t item, int at) {
     Loadout l = loadouts()[size_t(at)];
     if (const bag::Weapon* w = weapon(item)) {
@@ -618,7 +638,11 @@ void addToLoadout(uint32_t item, int at) {
     } else {
         const auto owned = game_::pieces(person().clothes);
         for (const Piece& p : owned)
-            if (p.item == item) { l.clothes = withPiece(l.clothes, owned, layerOf(p.slot), item); break; }
+            if (p.item == item) {
+                l.clothes = withPiece(l.clothes, owned, layerOf(p.slot), item);
+                lookPiece(l, owned, layerOf(p.slot), item);
+                break;
+            }
     }
     keepStore([&] { loadouts()[size_t(at)] = l; });
     say("Added to " + l.name, false, true);
@@ -648,8 +672,9 @@ Loadout withPlace(Loadout l, const LoPlace& p, uint32_t item) {
     if (p.gun) return withGunAt(std::move(l), bag::gunsOf(person()), p.kind, p.n, item);
     const auto owned = game_::pieces(person().clothes);
     l.clothes = withPiece(l.clothes, owned, p.layer, item);
+    lookPiece(l, owned, p.layer, item);
     const uint32_t not_ = p.layer == kUnderTop ? 0x025DD593u : p.layer == 0x025DD593u ? kUnderTop : p.layer == kUnderLegs ? kLegs : p.layer == kLegs ? kUnderLegs : 0;
-    if (item && not_) l.clothes = withPiece(l.clothes, owned, not_, 0);  // the one or the other
+    if (item && not_) { l.clothes = withPiece(l.clothes, owned, not_, 0); lookPiece(l, owned, not_, 0); }  // the one or the other
     return l;
 }
 void choosePlace(const LoPlace& p) {

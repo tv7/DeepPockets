@@ -2,6 +2,7 @@
 
 #include <windows.h>
 #include <cstring>
+#include <initializer_list>
 
 namespace gistub {
 namespace {
@@ -92,6 +93,42 @@ uint32_t toXInput(uint32_t gi) {
     for (const Pair& p : kMap)
         if (gi & p.gi) x |= p.x;
     return x;
+}
+namespace {
+// The game's button numbers as GameInput's bits: LB, RB, Y, B, A, X, View, LS, RS, Menu, then the d-pad's up, right, down, left.
+constexpr uint32_t kNumber[16] = {0, 0, 0x400, 0x800, 0x20, 0x8, 0x4, 0x10, 0x2, 0x1000, 0x2000, 0x1, 0x40, 0x200, 0x80, 0x100};
+template <class T> T at(const uint8_t* p, size_t off) { T v; memcpy(&v, p + off, sizeof v); return v; }
+template <class T> void put(uint8_t* p, size_t off, T v) { memcpy(p + off, &v, sizeof v); }
+}  // namespace
+bool padObject(const uint8_t* pad, State* out) {
+    *out = {};
+    if (pad[0x45C] != 1) return false;
+    const uint32_t down = at<uint32_t>(pad, 0x30);
+    for (int n = 2; n < 16; ++n)
+        if (down >> n & 1) out->buttons |= kNumber[n];
+    out->lx = at<float>(pad, 0x38);
+    out->ly = at<float>(pad, 0x3C);
+    out->rx = at<float>(pad, 0x40);
+    out->ry = at<float>(pad, 0x44);
+    out->lt = at<float>(pad, 0x48);
+    out->rt = at<float>(pad, 0x4C);
+    return true;
+}
+void filterObject(uint8_t* pad, uint32_t keep, bool still) {
+    if (pad[0x45C] != 1) return;
+    const uint32_t was = at<uint32_t>(pad, 0x30);
+    uint32_t is = was;
+    for (int n = 2; n < 16; ++n)
+        if ((was >> n & 1) && !(kNumber[n] & keep)) {
+            is &= ~(1u << n);
+            put(pad, 0x48 + size_t(n) * 4, 0.f);
+        }
+    if (is != was) {
+        put(pad, 0x30, is);
+        put(pad, 0x4A8, is);
+    }
+    if (still)
+        for (const size_t off : {0x38, 0x3C, 0x40, 0x44, 0x48, 0x4C}) put(pad, off, 0.f);
 }
 uint32_t fromXInput(uint32_t x) {
     uint32_t gi = 0;

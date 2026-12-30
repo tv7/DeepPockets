@@ -310,6 +310,16 @@ struct Setting { const char* name; int Store::*at; int most; };
 constexpr Setting kSettings[] = {{"size", &Store::size, 2}, {"names", &Store::names, 1}, {"hideguns", &Store::hideGuns, 1}, {"buttons", &Store::buttons, 2}};
 }  // namespace
 
+std::vector<uint32_t> lookToKeep(const std::vector<uint32_t>& clothes, const std::vector<uint32_t>& body) {
+    for (uint32_t b : body)
+        if (std::find(clothes.begin(), clothes.end(), b) == clothes.end()) return body;
+    return {};
+}
+bool sameLook(std::vector<uint32_t> a, std::vector<uint32_t> b) {
+    std::sort(a.begin(), a.end());
+    std::sort(b.begin(), b.end());
+    return a == b;
+}
 std::string write(const Store& v) {
     std::string s = "# Deep Pockets. One thing a line; a line that makes no sense is skipped.\n";
     char b[64];
@@ -322,6 +332,7 @@ std::string write(const Store& v) {
         for (const Loadout& l : v.loadouts[w]) {  // loadout who hand guns clothes name
             snprintf(b, sizeof b, "loadout %s %08X ", w ? "lucia" : "jason", l.gun);
             s += b + (l.setsGuns ? codes(l.guns) : std::string("any")) + ' ' + codes(l.clothes) + ' ' + l.name + '\n';
+            if (!l.look.empty()) s += std::string("looks ") + (w ? "lucia " : "jason ") + codes(l.look) + '\n';  // goes with the line above
         }
     for (uint32_t h : v.favourites) { snprintf(b, sizeof b, "favourite %08X\n", h); s += b; }
     for (const auto& [h, t] : v.since) { snprintf(b, sizeof b, "had %08X %lld%s\n", h, static_cast<long long>(t), v.fresh.count(h) ? " new" : ""); s += b; }
@@ -350,6 +361,12 @@ Store read(std::string_view text) {
             if (o.gun && !in(o.guns, o.gun)) o.gun = 0;
             o.name = l.substr(0, 40);
             v.loadouts[who == "lucia"].push_back(std::move(o));
+        }
+        if (what == "looks") {
+            const std::string_view who = word(l);
+            auto& list = v.loadouts[who == "lucia"];
+            std::vector<uint32_t> look;
+            if ((who == "jason" || who == "lucia") && !list.empty() && list.back().look.empty() && codes(word(l), &look)) list.back().look = look;
         }
     }
     return v;
